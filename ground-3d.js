@@ -574,7 +574,7 @@ export function buildArchitecturalGround(surfaceGroup, latLonToWorld) {
     const clamped = Math.max(0, Math.min(1, Number.isFinite(op) ? op : 1));
     currentOpacity = clamped;
     rootGroup.visible = clamped > 0.005;
-    const writeDepth = clamped > 0.72;
+    const writeDepth = clamped >= 0.88;
 
     for (let i = 0; i < managedMaterials.length; i++) {
       const m = managedMaterials[i];

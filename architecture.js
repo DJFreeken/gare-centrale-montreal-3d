@@ -317,21 +317,29 @@ export function buildGareCentraleArchitecture(scene) {
   cathDome.position.set(cathPos.x, 9.5, cathPos.z);
   surf.add(cathDome);
 
-  // Subtle floating landmark labels
-  const addSurfLbl = (text, color, lat, lon, y, scale = 0.8) => {
+  // Crisp, high-contrast 3D floating skyline landmark labels positioned cleanly ABOVE real OSM roof heights
+  const addSurfLbl = (text, color, lat, lon, y, scale = 1.05) => {
     const p = latLonToWorld(lat, lon);
-    const l = makeLabel(text, color, 'rgba(10, 15, 28, 0.84)', scale);
+    const l = makeLabel(text, color, 'rgba(8, 13, 24, 0.92)', scale);
     l.position.set(p.x, y, p.z);
     surf.add(l);
   };
-  addSurfLbl('Place Ville Marie', '#bfdbfe', 45.5015, -73.5684, 52, 0.8);
-  addSurfLbl('1000 De La Gauchetière', '#6ee7b7', 45.49824, -73.56627, 54, 0.78);
-  addSurfLbl('Gare Windsor', '#fcd34d', 45.4975, -73.5687, 22, 0.82);
-  addSurfLbl('Centre Bell', '#fca5a5', 45.49615, -73.56935, 16, 0.88);
-  addSurfLbl('1050 Beaver Hall', '#7dd3fc', 45.5023, -73.5645, 32, 0.8);
-  addSurfLbl('Tour de la Bourse', '#ddd6fe', 45.50061, -73.56175, 51, 0.78);
-  addSurfLbl('Centre Eaton • McGill', '#86efac', 45.5032, -73.5710, 28, 0.84);
-  addSurfLbl('Peel • Cours Mont-Royal', '#86efac', 45.5008, -73.5747, 26, 0.8);
+  addSurfLbl('Place Ville Marie', '#bfdbfe', 45.5015, -73.5684, 55.5, 1.12);
+  addSurfLbl('1000 De La Gauchetière', '#6ee7b7', 45.49824, -73.56627, 63.5, 1.12);
+  addSurfLbl('1250 René-Lévesque', '#bae6fd', 45.4971, -73.5704, 63.0, 1.12);
+  addSurfLbl('Fairmont Le Reine Elizabeth', '#fde68a', 45.5003, -73.5681, 26.5, 1.02);
+  addSurfLbl('Place Bonaventure', '#cbd5e1', 45.4994, -73.5651, 23.0, 1.04);
+  addSurfLbl('Gare Windsor', '#fcd34d', 45.4975, -73.5687, 21.5, 1.06);
+  addSurfLbl('Centre Bell', '#fca5a5', 45.49615, -73.56935, 17.5, 1.12);
+  addSurfLbl('Tour Deloitte', '#a5f3fc', 45.4967, -73.5681, 41.0, 1.05);
+  addSurfLbl('Cathédrale Marie-Reine', '#6ee7b7', 45.4992, -73.5686, 18.5, 1.02);
+  addSurfLbl('Édifice Sun Life', '#fef08a', 45.5005, -73.5704, 35.5, 1.06);
+  addSurfLbl('Square Dorchester', '#86efac', 45.4994, -73.5700, 10.5, 1.0);
+  addSurfLbl('1050 Beaver Hall (Bell)', '#7dd3fc', 45.5023, -73.5645, 33.0, 1.05);
+  addSurfLbl('Tour de la Bourse', '#ddd6fe', 45.50061, -73.56175, 55.5, 1.1);
+  addSurfLbl('OACI', '#93c5fd', 45.5003, -73.5639, 22.5, 1.02);
+  addSurfLbl('Centre Eaton • McGill', '#86efac', 45.5032, -73.5710, 29.5, 1.08);
+  addSurfLbl('Peel • Cours Mont-Royal', '#86efac', 45.5008, -73.5747, 28.0, 1.06);
 
   // Kick off async load of all real OSM Montreal buildings + 3D roads!
   const roadCurvesPromise = loadRealMontrealCity(surf, buildingMaterials, architecturalGround, buildingColliders);

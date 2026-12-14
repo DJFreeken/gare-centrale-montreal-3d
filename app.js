@@ -565,7 +565,7 @@ function applySurfaceOpacity(pct) {
     m.opacity = Math.min(0.95, op + 0.22);
   });
 }
-applySurfaceOpacity(68);
+applySurfaceOpacity(92);
 satSlider.addEventListener('input', (e) => {
   const v = Number(e.target.value);
   satVal.textContent = `${v}%`;
