@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gare Centrale — Montréal Souterrain Live (REM • EXO • VIA • Métro)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <!-- Top-Left Minimalist Station Identity -->
+  <header class="hud-topleft">
+    <div class="transit-badges">
+      <span class="t-badge badge-green" title="STM Ligne 1 Verte">1</span>
+      <span class="t-badge badge-orange" title="STM Ligne 2 Orange">2</span>
+      <span class="t-badge badge-rem" title="REM">R</span>
+      <span class="t-badge badge-exo" title="EXO">E</span>
+    </div>
+    <div class="title-stack">
+      <h1>Gare Centrale</h1>
+      <p>Centre-ville, Montréal • <span id="live-clock" class="mono">--:--</span></p>
+    </div>
+  </header>
+
+  <!-- Top-Right Compact Controls -->
+  <div class="hud-topright">
+    <button id="btn-ctrl-toggle" class="glass-pill" title="Mode Gestionnaire : Trains, Incidents, Neige">
+      <span>🎛 Contrôle</span>
+    </button>
+    <button id="btn-layers-toggle" class="glass-pill" title="Niveaux, Éclatement & Rayons X">
+      <span>◫ Couches 3D</span>
+    </button>
+    <button id="btn-board-toggle" class="glass-pill" title="Tableau des départs en direct">
+      <span class="live-dot"></span>
+      <span id="live-status-text">Départs Live</span>
+    </button>
+    <button id="btn-speed" class="glass-pill mono" title="Vitesse de simulation">1×</button>
+    <button id="btn-theme" class="glass-circle" title="Mode Jour / Nuit">☀</button>
+    <button id="btn-pause" class="glass-circle" title="Pause / Lecture">⏸</button>
+    <button id="btn-audio" class="glass-circle" title="Ambiance sonore STM / Gare">🔇</button>
+    <button id="btn-fullscreen" class="glass-circle" title="Plein écran">⛶</button>
+  </div>
+
+  <!-- Active Event / Alert Banner (top-center, hidden unless event/incident active) -->
+  <div id="event-banner" class="event-banner hidden"></div>
+
+  <!-- Mode Gestionnaire Control Drawer -->
+  <aside id="ctrl-drawer" class="floating-drawer hidden">
+    <div class="drawer-head">
+      <span>MODE GESTIONNAIRE • ARTM / STM</span>
+      <button class="drawer-close" data-close="ctrl-drawer">✕</button>
+    </div>
+
+    <div class="crowd-box">
+      <div class="crowd-head">
+        <span>Affluence du complexe</span>
+        <strong id="crowd-pct" class="mono">42%</strong>
+      </div>
+      <div class="crowd-bar-bg">
+        <div id="crowd-bar-fill" class="crowd-bar-fill" style="width: 42%;"></div>
+      </div>
+      <div class="crowd-meta">
+        <span><strong id="ctrl-trains" class="mono">0</strong> trains</span>
+        <span><strong id="ctrl-pax" class="mono">0</strong> voyageurs</span>
+      </div>
+    </div>
+
+    <div class="ctrl-section-label">LANCER UN TRAIN SUPPLÉMENTAIRE</div>
+    <div class="dispatch-grid">
+      <button class="dispatch-btn d-rem" data-dispatch="rem">+ REM</button>
+      <button class="dispatch-btn d-stm1" data-dispatch="stm1">+ STM 1</button>
+      <button class="dispatch-btn d-stm2" data-dispatch="stm2">+ STM 2</button>
+      <button class="dispatch-btn d-exo" data-dispatch="exo">+ EXO</button>
+    </div>
+
+    <div class="ctrl-section-label">SCÉNARIOS & MÉTÉO LIVE</div>
+    <div class="scenario-list">
+      <button id="btn-match" class="scenario-btn">🏒 Soir de match • Centre Bell</button>
+      <button id="btn-incident" class="scenario-btn">⚠️ Simuler ralentissement / panne</button>
+      <button id="btn-snow" class="scenario-btn">❄️ Neige montréalaise</button>
+    </div>
+  </aside>
+
+  <!-- Collapsible Layers & Cutaway Drawer -->
+  <aside id="layers-drawer" class="floating-drawer hidden">
+    <div class="drawer-head">
+      <span>COUCHES & COUPE 3D</span>
+      <button class="drawer-close" data-close="layers-drawer">✕</button>
+    </div>
+    <div class="slider-block">
+      <label><span>Éclatement vertical</span><span id="explode-val" class="mono">35%</span></label>
+      <input id="explode-slider" type="range" min="0" max="100" value="35" />
+    </div>
+    <div class="slider-block">
+      <label><span>Surface 3D / Rayons X</span><span id="sat-val" class="mono">68%</span></label>
+      <input id="sat-slider" type="range" min="15" max="100" value="68" />
+    </div>
+    <div class="layer-toggles">
+      <button class="layer-chip active" data-layer="surface">N0 Surface</button>
+      <button class="layer-chip active" data-layer="reso">N-1 RÉSO</button>
+      <button class="layer-chip active" data-layer="rail">N-2 REM·EXO</button>
+      <button class="layer-chip active" data-layer="metro">N-3 Métro</button>
+    </div>
+  </aside>
+
+  <!-- Collapsible Live Departures Drawer -->
+  <aside id="departures-drawer" class="floating-drawer hidden">
+    <div class="drawer-head">
+      <span>DÉPARTS EN DIRECT (Cliquer pour suivre)</span>
+      <button class="drawer-close" data-close="departures-drawer">✕</button>
+    </div>
+    <div id="departure-list" class="departure-list"></div>
+    <button id="btn-stop-follow" class="stop-follow-btn hidden">Arrêter le suivi caméra</button>
+  </aside>
+
+  <!-- First-Person Driver Cab HUD Overlay (visible only in Cab View) -->
+  <div id="cab-hud" class="cab-hud hidden">
+    <div class="cab-info">
+      <span id="cab-badge" class="dep-tag tag-REM">REM</span>
+      <div>
+        <div id="cab-dest" class="cab-dest">→ Deux-Montagnes</div>
+        <div id="cab-next" class="cab-next">Prochain arrêt : REM Gare Centrale</div>
+      </div>
+    </div>
+    <div class="cab-speed-box">
+      <span id="cab-speed" class="cab-speed mono">62</span>
+      <span class="cab-unit">km/h</span>
+    </div>
+    <div class="cab-actions">
+      <button id="btn-cab-next" class="cab-btn" title="Passer à un autre train">⇄ Changer</button>
+      <button id="btn-cab-exit" class="cab-btn cab-exit" title="Quitter la vue cabine (Esc)">✕ Quitter</button>
+    </div>
+  </div>
+
+  <!-- Bottom-Left Subtle Navigation Hint -->
+  <div class="hud-bottomleft">
+    <span>⟳ Glisser pour orbiter</span>
+    <span>⇕ Molette pour zoomer</span>
+  </div>
+
+  <!-- Bottom-Center Mode Switcher Pill -->
+  <nav class="hud-bottomcenter">
+    <div class="mode-switcher">
+      <button class="mode-btn active" data-cam="overview">Vue Globale</button>
+      <button class="mode-btn" data-cam="windsor">Centre Bell</button>
+      <button class="mode-btn" data-cam="hall">Gare Centrale</button>
+      <button class="mode-btn" data-cam="mcgill">McGill · Verte</button>
+      <button class="mode-btn" data-cam="metro">Métro</button>
+      <button id="btn-cab-mode" class="mode-btn mode-cab">🚆 Vue Cabine</button>
+      <button id="btn-chrono-mode" class="mode-btn mode-chrono" title="Mode Jeu Speedrun Chrono RÉSO">🏃 Chrono RÉSO</button>
+    </div>
+  </nav>
+
+  <!-- Bottom-Right Zoom & Reset Pill -->
+  <div class="hud-bottomright">
+    <div class="zoom-pill">
+      <button id="btn-zoom-out" title="Dézoomer">−</button>
+      <button id="btn-zoom-in" title="Zoomer">+</button>
+      <button id="btn-reset" title="Réinitialiser la vue">↺</button>
+    </div>
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
