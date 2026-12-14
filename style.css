@@ -86,6 +86,52 @@ html, body {
   text-shadow: 0 1px 8px rgba(0, 0, 0, 0.8);
 }
 
+/* Prominent Home-Screen Chrono RÉSO CTA */
+.hero-play-cta {
+  position: fixed;
+  top: calc(74px + env(safe-area-inset-top, 0px));
+  left: calc(24px + env(safe-area-inset-left, 0px));
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(254, 243, 199, 0.65);
+  background: linear-gradient(135deg, #f59e0b, #fbbf24);
+  color: #0b1120;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  box-shadow: 0 8px 26px rgba(245, 158, 11, 0.45), 0 0 0 0 rgba(251, 191, 36, 0.45);
+  animation: heroCtaPulse 2.4s ease-in-out infinite;
+  transition: transform 0.14s, box-shadow 0.14s;
+}
+.hero-play-cta:hover {
+  transform: translateY(-1px) scale(1.02);
+  box-shadow: 0 12px 32px rgba(245, 158, 11, 0.62);
+}
+.hero-play-cta:active {
+  transform: scale(0.97);
+}
+.hero-play-cta.hidden {
+  display: none;
+}
+.hero-cta-badge {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(11, 17, 32, 0.16);
+  color: #0b1120;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+@keyframes heroCtaPulse {
+  0%, 100% { box-shadow: 0 8px 24px rgba(245, 158, 11, 0.42), 0 0 0 0 rgba(251, 191, 36, 0.35); }
+  50% { box-shadow: 0 10px 30px rgba(245, 158, 11, 0.62), 0 0 0 7px rgba(251, 191, 36, 0); }
+}
+
 /* Top-Right Compact Controls */
 .hud-topright {
   position: fixed;
@@ -648,8 +694,21 @@ html, body {
     overflow-y: auto;
   }
 
+  .hero-play-cta {
+    top: calc(86px + env(safe-area-inset-top, 0px));
+    left: 12px;
+    z-index: 9;
+    padding: 8px 12px;
+    font-size: 12px;
+    gap: 6px;
+  }
+  .hero-cta-badge {
+    font-size: 10px;
+    padding: 2px 6px;
+  }
+
   .event-banner {
-    top: calc(88px + env(safe-area-inset-top, 0px));
+    top: calc(130px + env(safe-area-inset-top, 0px));
     max-width: calc(100vw - 24px);
     font-size: 11px;
     padding: 6px 12px;

@@ -692,6 +692,13 @@ document.getElementById('btn-cab-exit').addEventListener('click', () => exitCabM
 
 // Playable Speedrun Mode: Chrono RÉSO (REM -> Centre Bell / McGill / Beaver Hall)
 const btnChronoMode = document.getElementById('btn-chrono-mode');
+const btnHeroPlay = document.getElementById('btn-hero-play');
+
+function syncHeroCtaVisibility() {
+  if (!btnHeroPlay) return;
+  btnHeroPlay.classList.toggle('hidden', cabMode || chronoGame.isActive());
+}
+
 const chronoGame = createChronoGame({
   scene,
   camera,
@@ -708,13 +715,14 @@ const chronoGame = createChronoGame({
   soundscape,
   onExitToOverview: () => {
     btnChronoMode.classList.remove('active');
+    btnHeroPlay?.classList.remove('hidden');
     document.querySelectorAll('.mode-btn').forEach((b) => b.classList.toggle('active', b.dataset.cam === 'overview'));
     const [p, t] = CAM_MODES.overview();
     glideCamera(p, t);
   },
 });
 
-btnChronoMode.addEventListener('click', () => {
+function openChronoReso() {
   exitCabMode(false);
   followSelected = false;
   camTween = null;
@@ -724,8 +732,12 @@ btnChronoMode.addEventListener('click', () => {
   depDrawer.classList.add('hidden');
   document.querySelectorAll('.mode-btn').forEach((b) => b.classList.remove('active'));
   btnChronoMode.classList.add('active');
+  btnHeroPlay?.classList.add('hidden');
   chronoGame.openMenu();
-});
+}
+
+btnChronoMode.addEventListener('click', openChronoReso);
+btnHeroPlay?.addEventListener('click', openChronoReso);
 
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && cabMode) exitCabMode(true);
@@ -1136,6 +1148,11 @@ function animate() {
   stationInteriors.update(rawDt, elapsed);
 
   const gameActive = chronoGame.isActive();
+  if (btnHeroPlay && (cabMode || gameActive) && !btnHeroPlay.classList.contains('hidden')) {
+    btnHeroPlay.classList.add('hidden');
+  } else if (btnHeroPlay && !cabMode && !gameActive && !btnChronoMode.classList.contains('active') && btnHeroPlay.classList.contains('hidden')) {
+    btnHeroPlay.classList.remove('hidden');
+  }
   if (gameActive) {
     chronoGame.update(rawDt, elapsed);
   } else {
