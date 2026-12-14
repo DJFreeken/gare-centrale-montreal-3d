@@ -8,10 +8,11 @@ const STORAGE_KEY = 'chrono_reso_bests_v1';
 export const CHRONO_MISSIONS = [
   {
     id: 'rem-bell',
-    title: '🏒 REM → Centre Bell',
-    shortTitle: 'REM → Centre Bell',
-    routeDesc: 'Départ : Quai REM Gare Centrale (N-2)  →  Arrivée : Centre Bell (N0)',
-    tip: 'Astuce : Prenez le RÉSO ou le Métro Orange (Bonaventure → Lucien-L\'Allier) pour éviter la neige !',
+    title: '🏒 Match au Centre Bell',
+    shortTitle: 'Match au Centre Bell',
+    category: 'Mixte',
+    routeDesc: 'Quai REM Gare Centrale (N-2) → Centre Bell (N0)',
+    tip: 'Prenez le RÉSO ou le Métro Orange (Bonaventure → Lucien-L\'Allier) pour éviter la neige !',
     gold: 45,
     silver: 65,
     bronze: 95,
@@ -20,8 +21,9 @@ export const CHRONO_MISSIONS = [
     id: 'rem-mcgill',
     title: '🟢 REM → Métro McGill',
     shortTitle: 'REM → Métro McGill',
-    routeDesc: 'Départ : Quai REM Gare Centrale (N-2)  →  Arrivée : Station STM McGill (N-3)',
-    tip: 'Astuce : Montez à bord d\'un train REM nord ou traversez PVM et le Centre Eaton par le RÉSO !',
+    category: 'Souterrain',
+    routeDesc: 'Quai REM Gare Centrale (N-2) → STM McGill Verte (N-3)',
+    tip: 'Sautez dans un train REM nord ou filez par PVM et Centre Eaton dans le RÉSO !',
     gold: 40,
     silver: 60,
     bronze: 85,
@@ -30,13 +32,99 @@ export const CHRONO_MISSIONS = [
     id: 'beaver-bell',
     title: '❄️ Beaver Hall → Centre Bell',
     shortTitle: 'Beaver Hall → Centre Bell',
-    routeDesc: 'Départ : 1050 Beaver Hall (N0)  →  Arrivée : Centre Bell (N0)',
-    tip: 'Astuce : Descendez vite dans le RÉSO par l\'accès Beaver Hall si la neige ralentit la rue !',
+    category: 'Surface / RÉSO',
+    routeDesc: '1050 Beaver Hall (N0) → Centre Bell (N0)',
+    tip: 'Descendez par l\'accès Beaver Hall dans le RÉSO si le blizzard ralentit la rue !',
     gold: 50,
     silver: 75,
     bronze: 105,
   },
+  {
+    id: 'peel-sqvic',
+    title: '🚇 Peel → Square-Victoria',
+    shortTitle: 'Peel → Square-Victoria',
+    category: 'Souterrain',
+    routeDesc: 'STM Peel Verte (N-3) → STM Sq-Victoria Orange (N-3)',
+    tip: 'Enchaînez Ligne 1 Verte, correspondance McGill/RÉSO et Ligne 2 Orange !',
+    gold: 62,
+    silver: 88,
+    bronze: 120,
+  },
+  {
+    id: 'pvm-lucien',
+    title: '🏢 PVM → Gare Lucien-L\'Allier',
+    shortTitle: 'PVM → Lucien-L\'Allier',
+    category: 'Mixte',
+    routeDesc: 'Place Ville Marie (N0) → Quai EXO Lucien-L\'Allier (N-2)',
+    tip: 'Plongez par l\'édicule PVM dans le RÉSO jusqu\'à la Cour Windsor !',
+    gold: 52,
+    silver: 74,
+    bronze: 105,
+  },
+  {
+    id: 'exo-eaton',
+    title: '🛍️ EXO3 → Centre Eaton',
+    shortTitle: 'EXO3 → Centre Eaton',
+    category: 'Souterrain',
+    routeDesc: 'Quai EXO3 Gare Centrale (N-2) → Place Centre Eaton (N-1)',
+    tip: 'Sprint express à travers le Grand Hall Art Déco et la galerie RÉSO Nord !',
+    gold: 36,
+    silver: 54,
+    bronze: 78,
+  },
+  {
+    id: 'windsor-bourse',
+    title: '🏛️ Gare Windsor → Tour de la Bourse',
+    shortTitle: 'Gare Windsor → Tour de la Bourse',
+    category: 'Surface / RÉSO',
+    routeDesc: 'Gare Windsor (N0) → Tour de la Bourse (N0)',
+    tip: 'Traversez par la rue ou coupez au chaud via 1000 DLG et Gare Centrale !',
+    gold: 54,
+    silver: 78,
+    bronze: 110,
+  },
+  {
+    id: 'bonav-mcgill-rem',
+    title: '⚡ Bonaventure → REM McGill',
+    shortTitle: 'Bonaventure → REM McGill',
+    category: 'Souterrain',
+    routeDesc: 'STM Bonaventure Orange (N-3) → Station REM McGill (N-2)',
+    tip: 'Remontez vers les quais REM de Gare Centrale pour attraper un train nord !',
+    gold: 44,
+    silver: 66,
+    bronze: 92,
+  },
+  {
+    id: 'sqvic-cath',
+    title: '⛪ Sq-Victoria → Cathédrale',
+    shortTitle: 'Sq-Victoria → Cathédrale',
+    category: 'Surface',
+    routeDesc: 'Square Victoria (N0) → Cathédrale Marie-Reine (N0)',
+    tip: 'Sprint urbain sur les boulevards montréalais en contournant les gratte-ciel !',
+    gold: 42,
+    silver: 62,
+    bronze: 90,
+  },
+  {
+    id: 'grand-tour',
+    title: '🏆 Grand Défi : Centre Bell → Peel',
+    shortTitle: 'Grand Défi : Bell → Peel',
+    category: '4 Niveaux',
+    routeDesc: 'Centre Bell (N0) → STM Peel Verte (N-3)',
+    tip: 'Le parcours ultime combinant Rue, RÉSO, REM/EXO et Métro STM !',
+    gold: 68,
+    silver: 96,
+    bronze: 130,
+  },
 ];
+
+const CATEGORY_CLASS = {
+  'Souterrain':     'cr-cat-underground',
+  'Surface':        'cr-cat-surface',
+  'Surface / RÉSO': 'cr-cat-surface-reso',
+  'Mixte':          'cr-cat-mixed',
+  '4 Niveaux':      'cr-cat-ultimate',
+};
 
 const LEVEL_META = {
   surface: { label: 'N0 Rue',    color: '#38bdf8', bg: 'rgba(14, 165, 233, 0.22)' },
@@ -124,21 +212,40 @@ function injectStyles() {
       pointer-events: auto;
     }
     .cr-modal {
-      width: min(620px, 94vw);
-      max-height: 90vh;
-      overflow-y: auto;
+      width: min(880px, 94vw);
+      max-height: 86vh;
+      display: flex;
+      flex-direction: column;
       border-radius: 22px;
       border: 1px solid rgba(255, 255, 255, 0.16);
-      background: rgba(11, 17, 30, 0.88);
+      background: rgba(11, 17, 30, 0.9);
       box-shadow: 0 28px 80px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-      padding: 24px 26px;
+      padding: 22px 24px;
     }
     .cr-modal-head {
       display: flex;
       align-items: flex-start;
       justify-content: space-between;
       gap: 14px;
-      margin-bottom: 18px;
+      margin-bottom: 16px;
+      flex-shrink: 0;
+    }
+    .cr-head-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+    .cr-progress-pill {
+      padding: 6px 13px;
+      border-radius: 999px;
+      border: 1px solid rgba(250, 204, 21, 0.35);
+      background: rgba(234, 179, 8, 0.14);
+      color: #fef08a;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
     }
     .cr-kicker {
       font-size: 11px;
@@ -180,73 +287,121 @@ function injectStyles() {
       color: #fff;
     }
 
-    /* Mission Cards */
+    /* 2-Column Scrollable Mission Grid */
     .cr-mission-list {
-      display: flex;
-      flex-direction: column;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 11px;
+      max-height: 64vh;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+    @media (max-width: 700px) {
+      .cr-mission-list {
+        grid-template-columns: 1fr;
+      }
+    }
+    .cr-mission-list::-webkit-scrollbar {
+      width: 6px;
+    }
+    .cr-mission-list::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 999px;
     }
     .cr-mission-card {
-      border-radius: 16px;
+      border-radius: 15px;
       border: 1px solid rgba(255, 255, 255, 0.12);
-      background: rgba(20, 29, 48, 0.72);
-      padding: 15px 17px;
+      background: rgba(20, 29, 48, 0.74);
+      padding: 13px 15px;
       cursor: pointer;
       transition: transform 0.14s, border-color 0.15s, background 0.15s;
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 6px;
+    }
+    .cr-mission-card.cr-completed {
+      border-color: rgba(132, 204, 22, 0.35);
     }
     .cr-mission-card:hover {
       transform: translateY(-1px);
-      border-color: rgba(132, 204, 22, 0.55);
-      background: rgba(26, 39, 64, 0.88);
+      border-color: rgba(132, 204, 22, 0.65);
+      background: rgba(26, 39, 64, 0.9);
     }
     .cr-mission-top {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
+      gap: 8px;
+    }
+    .cr-mission-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
     }
     .cr-mission-name {
-      font-size: 15.5px;
+      font-size: 14px;
       font-weight: 700;
       color: #f8fafc;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
+    .cr-cat-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      white-space: nowrap;
+      flex-shrink: 0;
+      width: fit-content;
+    }
+    .cr-cat-underground { background: rgba(249, 115, 22, 0.2); border: 1px solid rgba(251, 146, 60, 0.45); color: #fdba74; }
+    .cr-cat-surface { background: rgba(56, 189, 248, 0.2); border: 1px solid rgba(125, 211, 252, 0.45); color: #bae6fd; }
+    .cr-cat-surface-reso { background: rgba(245, 158, 11, 0.2); border: 1px solid rgba(251, 191, 36, 0.45); color: #fde68a; }
+    .cr-cat-mixed { background: rgba(132, 204, 22, 0.2); border: 1px solid rgba(163, 230, 53, 0.45); color: #d9f99d; }
+    .cr-cat-ultimate { background: rgba(168, 85, 247, 0.24); border: 1px solid rgba(192, 132, 252, 0.55); color: #e9d5ff; }
     .cr-start-chip {
-      padding: 5px 12px;
+      padding: 4px 10px;
       border-radius: 999px;
       background: linear-gradient(135deg, #65a30d, #10b981);
       color: #ffffff;
-      font-size: 12px;
+      font-size: 11px;
       font-weight: 700;
       border: none;
       cursor: pointer;
       white-space: nowrap;
-      box-shadow: 0 4px 14px rgba(16, 185, 129, 0.35);
+      box-shadow: 0 4px 12px rgba(16, 185, 129, 0.3);
+      flex-shrink: 0;
     }
     .cr-mission-route {
-      font-size: 12px;
+      font-size: 11.5px;
       color: #cbd5e1;
+      line-height: 1.35;
     }
     .cr-mission-tip {
-      font-size: 11.5px;
+      font-size: 11px;
       color: #94a3b8;
+      line-height: 1.35;
     }
     .cr-mission-meta {
       display: flex;
       align-items: center;
       justify-content: space-between;
       flex-wrap: wrap;
-      gap: 8px;
+      gap: 6px;
+      margin-top: auto;
       padding-top: 6px;
       border-top: 1px solid rgba(255, 255, 255, 0.08);
-      font-size: 11.5px;
+      font-size: 10.5px;
       font-family: 'JetBrains Mono', monospace;
     }
     .cr-targets {
       display: flex;
-      gap: 10px;
+      gap: 8px;
       color: #cbd5e1;
     }
     .cr-best-pill {
@@ -575,14 +730,17 @@ export function createGameUI({ onStartMission, onExit, onToggleCam } = {}) {
   const menuBackdrop = document.createElement('div');
   menuBackdrop.className = 'cr-backdrop cr-hidden';
   menuBackdrop.innerHTML = `
-    <div class="cr-modal" role="dialog" aria-label="Chrono RÉSO — Missions">
+    <div class="cr-modal" role="dialog" aria-label="Chrono RÉSO — 10 Défis Montréal">
       <div class="cr-modal-head">
         <div>
-          <div class="cr-kicker">Mode Course • 4 Niveaux en Direct</div>
+          <div class="cr-kicker">Mode Course • 10 Défis • 4 Niveaux en Direct</div>
           <div class="cr-title">🏃 Chrono RÉSO — Montréal</div>
-          <div class="cr-sub">Choisissez votre parcours entre les quais REM, le RÉSO, le Métro STM et la rue.</div>
+          <div class="cr-sub">Choisissez parmi 10 parcours souterrains et en surface entre le RÉSO, REM, EXO, STM et les rues du centre-ville.</div>
         </div>
-        <button class="cr-close-btn" type="button" data-action="close-menu" title="Fermer">✕</button>
+        <div class="cr-head-right">
+          <div class="cr-progress-pill" data-el="progress-pill">🏆 0 / 10 défis complétés</div>
+          <button class="cr-close-btn" type="button" data-action="close-menu" title="Fermer">✕</button>
+        </div>
       </div>
       <div class="cr-mission-list" data-el="mission-list"></div>
     </div>
@@ -660,6 +818,7 @@ export function createGameUI({ onStartMission, onExit, onToggleCam } = {}) {
 
   // Cached DOM references
   const elMissionList = menuBackdrop.querySelector('[data-el="mission-list"]');
+  const elProgressPill = menuBackdrop.querySelector('[data-el="progress-pill"]');
   const elTimer = hud.querySelector('[data-el="timer"]');
   const elLevelPill = hud.querySelector('[data-el="level-pill"]');
   const elLevelDot = hud.querySelector('[data-el="level-dot"]');
@@ -685,21 +844,29 @@ export function createGameUI({ onStartMission, onExit, onToggleCam } = {}) {
 
   function renderMissionList() {
     const bests = loadBests();
+    const completedCount = CHRONO_MISSIONS.reduce((acc, m) => acc + (Number.isFinite(bests[m.id]) ? 1 : 0), 0);
+    elProgressPill.textContent = `🏆 ${completedCount} / ${CHRONO_MISSIONS.length} défis complétés`;
+
     elMissionList.innerHTML = CHRONO_MISSIONS.map((m) => {
-      const best = Number.isFinite(bests[m.id]) ? `Record : ${formatChronoTime(bests[m.id])}` : 'Aucun record';
+      const hasBest = Number.isFinite(bests[m.id]);
+      const best = hasBest ? `✓ ${formatChronoTime(bests[m.id])}` : 'Non complété';
+      const catCls = CATEGORY_CLASS[m.category] || 'cr-cat-mixed';
       return `
-        <div class="cr-mission-card" data-mission-id="${m.id}">
+        <div class="cr-mission-card${hasBest ? ' cr-completed' : ''}" data-mission-id="${m.id}">
           <div class="cr-mission-top">
-            <div class="cr-mission-name">${m.title}</div>
-            <button class="cr-start-chip" type="button" data-mission-id="${m.id}">▶ Démarrer</button>
+            <div class="cr-mission-title-wrap">
+              <div class="cr-mission-name">${m.title}</div>
+            </div>
+            <button class="cr-start-chip" type="button" data-mission-id="${m.id}">▶ Jouer</button>
           </div>
+          <span class="cr-cat-badge ${catCls}">${m.category}</span>
           <div class="cr-mission-route">${m.routeDesc}</div>
           <div class="cr-mission-tip">${m.tip}</div>
           <div class="cr-mission-meta">
             <div class="cr-targets">
-              <span>🥇 &lt; ${m.gold}s</span>
-              <span>🥈 &lt; ${m.silver}s</span>
-              <span>🥉 &lt; ${m.bronze}s</span>
+              <span>🥇 ${m.gold}s</span>
+              <span>🥈 ${m.silver}s</span>
+              <span>🥉 ${m.bronze}s</span>
             </div>
             <div class="cr-best-pill">${best}</div>
           </div>
