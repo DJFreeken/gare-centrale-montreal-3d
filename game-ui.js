@@ -715,11 +715,189 @@ function injectStyles() {
       transition: background 0.14s;
     }
     .cr-btn-secondary:hover { background: rgba(51, 65, 85, 0.92); color: #fff; }
+
+    /* Mobile Touch Controls (Virtual Thumb Joystick + Action Buttons) */
+    .cr-touch-controls {
+      display: none;
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 47;
+    }
+    .cr-joy-base {
+      position: fixed;
+      left: calc(20px + env(safe-area-inset-left, 0px));
+      bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+      width: 112px;
+      height: 112px;
+      border-radius: 50%;
+      background: rgba(10, 16, 30, 0.56);
+      border: 1.5px solid rgba(255, 255, 255, 0.22);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: auto;
+      touch-action: none;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+    }
+    .cr-joy-knob {
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #ffffff, #94a3b8);
+      border: 2px solid rgba(56, 189, 248, 0.75);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+      pointer-events: none;
+      transform: translate(0px, 0px);
+    }
+    .cr-touch-actions {
+      position: fixed;
+      right: calc(18px + env(safe-area-inset-right, 0px));
+      bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+      display: grid;
+      grid-template-columns: 56px 56px;
+      gap: 10px;
+      align-items: center;
+      pointer-events: auto;
+      touch-action: none;
+    }
+    .cr-tbtn {
+      width: 56px;
+      height: 56px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(255, 255, 255, 0.24);
+      background: rgba(10, 16, 30, 0.72);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      color: #f8fafc;
+      font-size: 18px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      touch-action: none;
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.48);
+      transition: transform 0.1s, background 0.14s, border-color 0.14s;
+    }
+    .cr-tbtn:active { transform: scale(0.93); }
+    .cr-tbtn-action {
+      grid-column: 1 / -1;
+      justify-self: end;
+      width: 66px;
+      height: 66px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 22px;
+      border-color: rgba(250, 204, 21, 0.5);
+      color: #fef08a;
+    }
+    .cr-tbtn-action.cr-ready {
+      background: linear-gradient(135deg, #d97706, #facc15);
+      color: #090d16;
+      border-color: #fef08a;
+      box-shadow: 0 0 22px rgba(250, 204, 21, 0.55);
+    }
+    .cr-tbtn-sprint.cr-active {
+      background: linear-gradient(135deg, #0284c7, #38bdf8);
+      color: #06101f;
+      border-color: #bae6fd;
+    }
+    .cr-prompt {
+      pointer-events: auto;
+      cursor: pointer;
+    }
+
+    @media (pointer: coarse), (max-width: 820px) {
+      .cr-controls-strip { display: none !important; }
+      .cr-touch-controls { display: block; }
+      .cr-hud-top {
+        top: calc(86px + env(safe-area-inset-top, 0px));
+        width: calc(100vw - 16px);
+      }
+      .cr-timer-bar {
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 6px 8px;
+        padding: 6px 10px;
+        border-radius: 16px;
+      }
+      .cr-stopwatch { font-size: 18px; min-width: 84px; }
+      .cr-divider { display: none; }
+      .cr-dist { font-size: 12px; min-width: 48px; }
+      .cr-stamina-track { width: 48px; }
+      .cr-hud-btn { height: 26px; padding: 0 8px; font-size: 11px; }
+      .cr-prompt {
+        bottom: calc(202px + env(safe-area-inset-bottom, 0px));
+        max-width: calc(100vw - 24px);
+        padding: 8px 14px;
+        font-size: 12.5px;
+      }
+      .cr-modal {
+        padding: 14px 14px;
+        border-radius: 18px;
+        width: calc(100vw - 20px);
+      }
+      .cr-title { font-size: 18px; }
+    }
+    @media (max-width: 600px) {
+      .cr-modal-head {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+        margin-bottom: 12px;
+      }
+      .cr-head-right {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        width: 100%;
+      }
+      .cr-mission-list {
+        grid-template-columns: 1fr;
+        overflow-x: hidden;
+        padding-right: 2px;
+      }
+      .cr-mission-card {
+        min-width: 0;
+        padding: 12px;
+      }
+      .cr-mission-top {
+        gap: 8px;
+      }
+      .cr-mission-name {
+        font-size: 13.5px;
+      }
+      .cr-start-chip {
+        padding: 4px 10px;
+        font-size: 11px;
+        flex-shrink: 0;
+      }
+      .cr-mission-meta {
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      .cr-targets {
+        gap: 6px;
+        font-size: 10.5px;
+      }
+      .cr-best-pill {
+        font-size: 10.5px;
+      }
+    }
   `;
   document.head.appendChild(style);
 }
 
-export function createGameUI({ onStartMission, onExit, onToggleCam } = {}) {
+export function createGameUI({
+  onStartMission,
+  onExit,
+  onToggleCam,
+  onTouchMove,
+  onTouchSprint,
+  onTouchInteract,
+} = {}) {
   injectStyles();
 
   const root = document.createElement('div');
@@ -789,6 +967,16 @@ export function createGameUI({ onStartMission, onExit, onToggleCam } = {}) {
       <span>•</span>
       <span><span class="cr-kbd">Esc</span>Quitter</span>
     </div>
+    <div class="cr-touch-controls" data-el="touch-controls">
+      <div class="cr-joy-base" data-el="joy-base" aria-label="Joystick déplacement">
+        <div class="cr-joy-knob" data-el="joy-knob"></div>
+      </div>
+      <div class="cr-touch-actions">
+        <button class="cr-tbtn cr-tbtn-action" type="button" data-touch="interact" title="Escalier / Train">E</button>
+        <button class="cr-tbtn cr-tbtn-sprint" type="button" data-touch="sprint" title="Sprint">⚡</button>
+        <button class="cr-tbtn" type="button" data-touch="cam" title="Changer de caméra">📷</button>
+      </div>
+    </div>
   `;
   root.appendChild(hud);
 
@@ -830,6 +1018,11 @@ export function createGameUI({ onStartMission, onExit, onToggleCam } = {}) {
   const elSnowPill = hud.querySelector('[data-el="snow-pill"]');
   const elPrompt = hud.querySelector('[data-el="prompt"]');
   const elPromptText = hud.querySelector('[data-el="prompt-text"]');
+  const elJoyBase = hud.querySelector('[data-el="joy-base"]');
+  const elJoyKnob = hud.querySelector('[data-el="joy-knob"]');
+  const elTouchAction = hud.querySelector('[data-touch="interact"]');
+  const elTouchSprint = hud.querySelector('[data-touch="sprint"]');
+  const elTouchCam = hud.querySelector('[data-touch="cam"]');
 
   const elVMission = victoryBackdrop.querySelector('[data-el="v-mission"]');
   const elVMedal = victoryBackdrop.querySelector('[data-el="v-medal"]');
@@ -902,6 +1095,81 @@ export function createGameUI({ onStartMission, onExit, onToggleCam } = {}) {
       hideAll();
       if (onExit) onExit();
     }
+  });
+
+  // Tapping the floating [E] prompt also triggers interaction on mobile
+  elPrompt.addEventListener('click', () => {
+    if (onTouchInteract) onTouchInteract();
+  });
+
+  // Virtual thumb joystick (multi-touch safe via pointerId)
+  let joyPointerId = null;
+  const JOY_MAX_R = 36;
+  function updateJoyFromPointer(clientX, clientY) {
+    const rect = elJoyBase.getBoundingClientRect();
+    const cx = rect.left + rect.width * 0.5;
+    const cy = rect.top + rect.height * 0.5;
+    let dx = clientX - cx;
+    let dy = clientY - cy;
+    const dist = Math.hypot(dx, dy);
+    if (dist > JOY_MAX_R) {
+      dx = (dx / dist) * JOY_MAX_R;
+      dy = (dy / dist) * JOY_MAX_R;
+    }
+    elJoyKnob.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
+    if (onTouchMove) onTouchMove(dx / JOY_MAX_R, dy / JOY_MAX_R);
+  }
+  function resetJoy() {
+    joyPointerId = null;
+    elJoyKnob.style.transform = 'translate(0px, 0px)';
+    if (onTouchMove) onTouchMove(0, 0);
+  }
+  elJoyBase.addEventListener('pointerdown', (e) => {
+    if (joyPointerId !== null) return;
+    e.stopPropagation();
+    joyPointerId = e.pointerId;
+    elJoyBase.setPointerCapture?.(e.pointerId);
+    updateJoyFromPointer(e.clientX, e.clientY);
+  });
+  elJoyBase.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== joyPointerId) return;
+    e.stopPropagation();
+    updateJoyFromPointer(e.clientX, e.clientY);
+  });
+  elJoyBase.addEventListener('pointerup', (e) => {
+    if (e.pointerId !== joyPointerId) return;
+    e.stopPropagation();
+    resetJoy();
+  });
+  elJoyBase.addEventListener('pointercancel', (e) => {
+    if (e.pointerId !== joyPointerId) return;
+    resetJoy();
+  });
+
+  // Mobile action buttons (E interact, ⚡ sprint hold, 📷 camera toggle)
+  elTouchAction.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    if (onTouchInteract) onTouchInteract();
+  });
+  let sprintPointerId = null;
+  elTouchSprint.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    sprintPointerId = e.pointerId;
+    elTouchSprint.setPointerCapture?.(e.pointerId);
+    elTouchSprint.classList.add('cr-active');
+    if (onTouchSprint) onTouchSprint(true);
+  });
+  const endSprintTouch = (e) => {
+    if (e.pointerId !== sprintPointerId) return;
+    sprintPointerId = null;
+    elTouchSprint.classList.remove('cr-active');
+    if (onTouchSprint) onTouchSprint(false);
+  };
+  elTouchSprint.addEventListener('pointerup', endSprintTouch);
+  elTouchSprint.addEventListener('pointercancel', endSprintTouch);
+  elTouchCam.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    if (onToggleCam) onToggleCam();
   });
 
   victoryBackdrop.addEventListener('click', (e) => {
@@ -992,8 +1260,10 @@ export function createGameUI({ onStartMission, onExit, onToggleCam } = {}) {
       if (cleanPrompt) {
         elPromptText.textContent = cleanPrompt;
         elPrompt.classList.remove('cr-hidden');
+        elTouchAction.classList.add('cr-ready');
       } else {
         elPrompt.classList.add('cr-hidden');
+        elTouchAction.classList.remove('cr-ready');
       }
     }
   }

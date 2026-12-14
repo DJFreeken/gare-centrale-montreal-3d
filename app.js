@@ -20,9 +20,11 @@ scene.fog = new THREE.FogExp2(0x090e1a, 0.0014);
 const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.5, 1200);
 camera.position.set(104, 136, 212);
 
+const isMobile = window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 768;
+
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, isMobile ? 1.5 : 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.12;
 container.appendChild(renderer.domElement);
@@ -32,12 +34,12 @@ const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environmentIntensity = 0.35;
 
-// EffectComposer with subtle UnrealBloomPass (Spring St dusk glow!)
+// EffectComposer with subtle UnrealBloomPass (lighter on mobile GPUs for 60 FPS)
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
 const bloomPass = new UnrealBloomPass(
   new THREE.Vector2(window.innerWidth, window.innerHeight),
-  0.34, // tasteful photographic glow
+  isMobile ? 0.22 : 0.34,
   0.52,
   0.82
 );
@@ -130,7 +132,7 @@ function applyTheme() {
     scene.fog.density = 0.0014;
     hemiLight.intensity = 0.92;
     keyLight.intensity = 1.3;
-    bloomPass.strength = 0.34;
+    bloomPass.strength = isMobile ? 0.22 : 0.34;
   }
   architecturalGround.setDayMode(isDayMode);
 }
@@ -165,7 +167,7 @@ steamLocations.forEach((src) => {
 // ============================================================================
 // 2B. 3D MONTREAL SNOWFALL PARTICLE SYSTEM (TOGGLED IN MODE GESTIONNAIRE)
 // ============================================================================
-const SNOW_COUNT = 2400;
+const SNOW_COUNT = isMobile ? 1000 : 2400;
 const snowPos = new Float32Array(SNOW_COUNT * 3);
 const snowVel = new Float32Array(SNOW_COUNT);
 for (let i = 0; i < SNOW_COUNT; i++) {

@@ -511,11 +511,15 @@ export function createChronoGame({
   let boardedTrain = null;
   let currentInteraction = null;
 
-  // Input state
+  // Input state (keyboard + multi-touch virtual joystick)
   const keys = new Set();
   let isDragging = false;
+  let dragPointerId = null;
   let lastPointerX = 0;
   let lastPointerY = 0;
+  let touchJoyX = 0;
+  let touchJoyY = 0;
+  let touchSprint = false;
 
   // Reusable scratch objects (zero-GC per frame)
   const tmpMove = new THREE.Vector3();
@@ -659,6 +663,10 @@ export function createChronoGame({
     ridingEscalator = null;
     boardedTrain = null;
     currentInteraction = null;
+    touchJoyX = 0;
+    touchJoyY = 0;
+    touchSprint = false;
+    dragPointerId = null;
 
     usedReso = false;
     usedMetro = false;
@@ -698,8 +706,16 @@ export function createChronoGame({
     ridingEscalator = null;
     boardedTrain = null;
     currentInteraction = null;
+    touchJoyX = 0;
+    touchJoyY = 0;
+    touchSprint = false;
+    dragPointerId = null;
     keys.clear();
     isDragging = false;
+    dragPointerId = null;
+    touchJoyX = 0;
+    touchJoyY = 0;
+    touchSprint = false;
     world.setActive(false);
     ui.hideAll();
     if (controls) controls.enabled = true;
@@ -716,6 +732,14 @@ export function createChronoGame({
     onStartMission: (missionId) => startMission(missionId),
     onExit: () => exitGame(),
     onToggleCam: () => toggleCam(),
+    onTouchMove: (dx, dy) => {
+      touchJoyX = dx;
+      touchJoyY = dy;
+    },
+    onTouchSprint: (active) => {
+      touchSprint = Boolean(active);
+    },
+    onTouchInteract: () => triggerInteraction(),
   });
 
   function openMenu() {
@@ -810,17 +834,18 @@ export function createChronoGame({
     keys.delete(e.code);
   }
 
-  // Pointer drag to smoothly rotate chase/first-person camera yaw & pitch
+  // Pointer drag to smoothly rotate chase/first-person camera yaw & pitch (multi-touch safe)
   function onPointerDown(e) {
-    if (mode !== 'playing') return;
+    if (mode !== 'playing' || isDragging) return;
     if (e.target && e.target.tagName !== 'CANVAS') return;
     isDragging = true;
+    dragPointerId = e.pointerId;
     lastPointerX = e.clientX;
     lastPointerY = e.clientY;
   }
 
   function onPointerMove(e) {
-    if (!isDragging || mode !== 'playing') return;
+    if (!isDragging || e.pointerId !== dragPointerId || mode !== 'playing') return;
     const dx = e.clientX - lastPointerX;
     const dy = e.clientY - lastPointerY;
     lastPointerX = e.clientX;
@@ -829,8 +854,10 @@ export function createChronoGame({
     camPitch = Math.max(0.08, Math.min(1.05, camPitch + dy * 0.004));
   }
 
-  function onPointerUp() {
+  function onPointerUp(e) {
+    if (e.pointerId !== dragPointerId) return;
     isDragging = false;
+    dragPointerId = null;
   }
 
   window.addEventListener('keydown', onKeyDown);
@@ -838,6 +865,7 @@ export function createChronoGame({
   window.addEventListener('pointerdown', onPointerDown);
   window.addEventListener('pointermove', onPointerMove);
   window.addEventListener('pointerup', onPointerUp);
+  window.addEventListener('pointercancel', onPointerUp);
 
   function pushHudUpdate(snowPenalty) {
     const dx = goalPos.x - playerPos.x;
@@ -955,13 +983,16 @@ export function createChronoGame({
           }
         }
       } else {
-        // Normal on-foot movement relative to camera yaw
-        const fwd = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) -
-                    (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
-        const strafe = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) -
-                       (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
+        // Normal on-foot movement relative to camera yaw (keyboard + virtual touch joystick)
+        const keyFwd = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) -
+                       (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
+        const keyStrafe = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) -
+                          (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
+        const joyMag = Math.hypot(touchJoyX, touchJoyY);
+        const fwd = keyFwd + (joyMag > 0.12 ? -touchJoyY : 0);
+        const strafe = keyStrafe + (joyMag > 0.12 ? touchJoyX : 0);
 
-        if (fwd !== 0 || strafe !== 0) {
+        if (Math.abs(fwd) > 0.05 || Math.abs(strafe) > 0.05) {
           isMoving = true;
           const sinY = Math.sin(camYaw);
           const cosY = Math.cos(camYaw);
@@ -971,7 +1002,7 @@ export function createChronoGame({
             fwd * cosY + strafe * sinY
           ).normalize();
 
-          const wantSprint = keys.has('ShiftLeft') || keys.has('ShiftRight');
+          const wantSprint = keys.has('ShiftLeft') || keys.has('ShiftRight') || touchSprint;
           if (wantSprint && stamina > 0.05) {
             isSprinting = true;
             stamina = Math.max(0, stamina - dt * 0.34);
