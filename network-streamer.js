@@ -1,6 +1,15 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { latLonToWorld, METERS_PER_UNIT } from './geo.js';
+import {
+  ORIGIN_LAT,
+  ORIGIN_LON,
+  TILE_ZOOM,
+  TILE_UNITS,
+  METERS_PER_UNIT,
+  latLonToTileFloat,
+  latLonToWorld,
+} from './geo.js';
+import { createBuildingMaps } from './textures.js';
 
 /**
  * Full Greater Montreal STM (68 stations, 4 lines) + REM (26 stations, 3 branches)
@@ -46,69 +55,191 @@ export function createFullNetworkStreamer({ scene, camera, controls, onFlyTo, on
   let netCabProgress = 0.08;
   let netCabHudCb = null;
 
-  // Shared materials for streamed OSM tiles (1 draw call per tile)
-  const tileWallMat = new THREE.MeshStandardMaterial({
-    color: 0x9fb3cc,
-    roughness: 0.78,
-    metalness: 0.18,
-    emissive: 0x1e293b,
-    emissiveIntensity: 0.35,
-    vertexColors: true,
+  // Shared PBR architectural materials (identical to Downtown Gare Centrale!)
+  const setupTileTex = (maps, rx, ry) => {
+    [maps.map, maps.roughnessMap, maps.emissiveMap].forEach((t) => {
+      if (!t) return;
+      t.wrapS = THREE.RepeatWrapping;
+      t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(rx, ry);
+    });
+    return maps;
+  };
+  const makePbrWallMat = (maps, tint, emHex, emIntensity, roughness, metalness) =>
+    new THREE.MeshStandardMaterial({
+      map: maps.map,
+      roughnessMap: maps.roughnessMap,
+      emissiveMap: maps.emissiveMap,
+      emissive: new THREE.Color(emHex),
+      emissiveIntensity: emIntensity,
+      color: tint,
+      roughness,
+      metalness,
+    });
+
+  const styleMats = {
+    glass:     makePbrWallMat(setupTileTex(createBuildingMaps('glass', 8, 10), 0.11, 0.11),     0xdbe8f6, 0xd8d2c5, 0.28, 1.0, 0.50),
+    limestone: makePbrWallMat(setupTileTex(createBuildingMaps('limestone', 6, 8), 0.12, 0.12),  0xe4e0d8, 0xd4cbb8, 0.18, 1.0, 0.08),
+    sandstone: makePbrWallMat(setupTileTex(createBuildingMaps('sandstone', 6, 6), 0.13, 0.13),  0xdac8ba, 0xcabca8, 0.16, 1.0, 0.06),
+    brutalist: makePbrWallMat(setupTileTex(createBuildingMaps('brutalist', 7, 5), 0.12, 0.12),  0xc9ced6, 0xbfc7d1, 0.12, 1.0, 0.10),
+  };
+  const roofMat = new THREE.MeshStandardMaterial({
+    color: 0x242a34,
+    roughness: 0.9,
+    metalness: 0.1,
+    side: THREE.DoubleSide,
   });
+
+  // Dynamic HD Zoom-17 Satellite Patch Streamer (1 km x 1 km crisp aerial around active station)
+  const hdSatGroup = new THREE.Group();
+  waterGroup.add(hdSatGroup);
+  const loadedHdPatches = new Map(); // "bx,by" -> { mesh, texture, lastUsed }
+  const MAX_HD_PATCHES = 6;
+  const originTile17 = latLonToTileFloat(ORIGIN_LAT, ORIGIN_LON, TILE_ZOOM);
+
+  function ensureHdSatellitePatch(wx, wz) {
+    // Skip Downtown core (already has its own ultra-crisp 7x7 Zoom-17 satellite at y = 0)
+    if (Math.hypot(wx, wz) < 175) return;
+    const blockTiles = 5; // 5x5 Zoom-17 tiles (~1.07 km x 1.07 km)
+    const txFloat = originTile17.x + wx / TILE_UNITS;
+    const tyFloat = originTile17.y + wz / TILE_UNITS;
+    const bx = Math.floor(txFloat / blockTiles);
+    const by = Math.floor(tyFloat / blockTiles);
+    const key = `${bx},${by}`;
+
+    if (loadedHdPatches.has(key)) {
+      loadedHdPatches.get(key).lastUsed = performance.now();
+      return;
+    }
+
+    const tilePx = 256;
+    const canvas = document.createElement('canvas');
+    canvas.width = blockTiles * tilePx;
+    canvas.height = blockTiles * tilePx;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.anisotropy = 8;
+
+    const startTX = bx * blockTiles;
+    const startTY = by * blockTiles;
+    for (let dy = 0; dy < blockTiles; dy++) {
+      for (let dx = 0; dx < blockTiles; dx++) {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => {
+          ctx.drawImage(img, dx * tilePx, dy * tilePx, tilePx, tilePx);
+          texture.needsUpdate = true;
+        };
+        img.src = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${TILE_ZOOM}/${startTY + dy}/${startTX + dx}`;
+      }
+    }
+
+    const totalUnits = blockTiles * TILE_UNITS;
+    const mat = new THREE.MeshStandardMaterial({
+      map: texture,
+      roughness: 0.88,
+      metalness: 0.05,
+      transparent: true,
+      opacity: 0.94,
+    });
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(totalUnits, totalUnits), mat);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set(
+      (startTX + blockTiles * 0.5 - originTile17.x) * TILE_UNITS,
+      -0.35, // Above Zoom-12 macro map (-0.75), below Downtown core (0)
+      (startTY + blockTiles * 0.5 - originTile17.y) * TILE_UNITS
+    );
+    hdSatGroup.add(mesh);
+    loadedHdPatches.set(key, { mesh, texture, mat, lastUsed: performance.now() });
+
+    // LRU eviction to keep GPU texture memory lean
+    if (loadedHdPatches.size > MAX_HD_PATCHES) {
+      const oldest = [...loadedHdPatches.entries()].sort((a, b) => a[1].lastUsed - b[1].lastUsed)[0];
+      if (oldest) {
+        const [oldKey, item] = oldest;
+        hdSatGroup.remove(item.mesh);
+        item.mesh.geometry.dispose();
+        item.texture.dispose();
+        item.mat.dispose();
+        loadedHdPatches.delete(oldKey);
+      }
+    }
+  }
 
   function elevToWorldY(elevM) {
     // Keep 3D separation clean while preserving real underground vs viaduct heights
     return elevM / METERS_PER_UNIT;
   }
 
+  /**
+   * Builds a 62 km x 62 km real Esri World Imagery satellite ground plane (9x9 tiles @ Zoom 12)
+   * covering the entire Island of Montreal, Laval, South Shore (Brossard/Longueuil),
+   * West Island (Anse-à-l'Orme/YUL) and Deux-Montagnes — aligned 1:1 with the Zoom-17 Downtown core!
+   */
+  function buildGreaterMontrealSatelliteMap() {
+    const MACRO_ZOOM = 12;
+    const gridRadius = 4; // 9x9 tiles = ~61.7 km x 61.7 km
+    const gridCount = gridRadius * 2 + 1;
+    const tilePx = 256;
+
+    const originTile12 = latLonToTileFloat(ORIGIN_LAT, ORIGIN_LON, MACRO_ZOOM);
+    const centerTX = Math.floor(originTile12.x);
+    const centerTY = Math.floor(originTile12.y);
+    const tileUnits12 = TILE_UNITS * Math.pow(2, TILE_ZOOM - MACRO_ZOOM);
+
+    const canvas = document.createElement('canvas');
+    canvas.width = gridCount * tilePx;
+    canvas.height = gridCount * tilePx;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#0b1324';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.anisotropy = 8;
+
+    for (let dy = -gridRadius; dy <= gridRadius; dy++) {
+      for (let dx = -gridRadius; dx <= gridRadius; dx++) {
+        const tx = centerTX + dx;
+        const ty = centerTY + dy;
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => {
+          ctx.drawImage(img, (dx + gridRadius) * tilePx, (dy + gridRadius) * tilePx, tilePx, tilePx);
+          texture.needsUpdate = true;
+        };
+        img.src = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${MACRO_ZOOM}/${ty}/${tx}`;
+      }
+    }
+
+    const totalUnits = gridCount * tileUnits12;
+    const mat = new THREE.MeshStandardMaterial({
+      map: texture,
+      color: 0x8ea6c7, // Subtle twilight blue-slate tint so glowing STM/REM lines pop
+      roughness: 0.92,
+      metalness: 0.05,
+      transparent: true,
+      opacity: 0.94,
+    });
+
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(totalUnits, totalUnits), mat);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set(
+      (centerTX + 0.5 - originTile12.x) * tileUnits12,
+      -0.75, // Sits cleanly below the ultra-crisp Zoom-17 Downtown square at y = 0
+      (centerTY + 0.5 - originTile12.y) * tileUnits12
+    );
+    waterGroup.add(mesh);
+  }
+
   function buildGeography(geoData) {
     if (!geoData) return;
 
-    // 1. St. Lawrence River luminous dark-blue ribbon
-    if (geoData.st_lawrence_centerline && geoData.st_lawrence_centerline.length >= 2) {
-      const pts = geoData.st_lawrence_centerline.map(([lat, lon]) => {
-        const p = latLonToWorld(lat, lon);
-        return new THREE.Vector3(p.x, -0.35, p.z);
-      });
-      const curve = new THREE.CatmullRomCurve3(pts);
-      const samples = curve.getPoints(80);
-      const halfWidth = 340; // ~1.36 km average river width in Three.js units
-      const positions = [];
-      const indices = [];
-
-      for (let i = 0; i < samples.length; i++) {
-        const cur = samples[i];
-        const next = samples[Math.min(samples.length - 1, i + 1)];
-        const prev = samples[Math.max(0, i - 1)];
-        const tan = new THREE.Vector3().subVectors(next, prev).normalize();
-        const perp = new THREE.Vector3(-tan.z, 0, tan.x);
-        const left = cur.clone().addScaledVector(perp, halfWidth);
-        const right = cur.clone().addScaledVector(perp, -halfWidth);
-        positions.push(left.x, -0.45, left.z, right.x, -0.45, right.z);
-        if (i < samples.length - 1) {
-          const a = i * 2;
-          const b = a + 1;
-          const c = a + 2;
-          const d = a + 3;
-          indices.push(a, c, b, b, c, d);
-        }
-      }
-      const riverGeo = new THREE.BufferGeometry();
-      riverGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-      riverGeo.setIndex(indices);
-      riverGeo.computeVertexNormals();
-      const riverMat = new THREE.MeshStandardMaterial({
-        color: 0x0c2442,
-        roughness: 0.25,
-        metalness: 0.65,
-        transparent: true,
-        opacity: 0.85,
-        side: THREE.DoubleSide,
-      });
-      waterGroup.add(new THREE.Mesh(riverGeo, riverMat));
-    }
-
-    // 2. Major bridges (Samuel-De Champlain, Jacques-Cartier, Victoria)
+    // Major bridges (Samuel-De Champlain, Jacques-Cartier, Victoria) highlighted in 3D above the satellite river
     if (geoData.bridges && geoData.bridges.length) {
       const bridgeMat = new THREE.MeshStandardMaterial({
         color: 0x94a3b8,
@@ -149,15 +280,15 @@ export function createFullNetworkStreamer({ scene, camera, controls, onFlyTo, on
       const len = curve.getLength();
       lineCurves.set(line.id, { curve, line, length: len });
 
-      const radius = line.network === 'REM' ? 1.15 : 1.0;
+      const radius = line.network === 'REM' ? 1.85 : 1.65;
       const segs = Math.min(320, Math.max(40, Math.floor(len / 14)));
       const tubeGeo = new THREE.TubeGeometry(curve, segs, radius, 6, false);
       const mat = new THREE.MeshStandardMaterial({
         color: new THREE.Color(line.color),
         emissive: new THREE.Color(line.color),
-        emissiveIntensity: 0.55,
-        roughness: 0.35,
-        metalness: 0.2,
+        emissiveIntensity: 0.78,
+        roughness: 0.3,
+        metalness: 0.15,
       });
       trackGroup.add(new THREE.Mesh(tubeGeo, mat));
 
@@ -188,21 +319,44 @@ export function createFullNetworkStreamer({ scene, camera, controls, onFlyTo, on
       pillarGeos.forEach((g) => g.dispose());
     }
 
-    // 2. Build 3D station beacons & underground/elevated platforms for all 94 stations
+    // 2. Build 3D Architectural Station Kit (glass édicule + line canopy + access shaft + lit platform) for all 94 stations
     const count = data.stations.length;
+    // Elongated underground / viaduct platform slab
     const platMesh = new THREE.InstancedMesh(
-      new THREE.CylinderGeometry(3.2, 3.6, 1.4, 12),
-      new THREE.MeshStandardMaterial({ roughness: 0.4, metalness: 0.25 }),
+      new THREE.BoxGeometry(11.5, 1.3, 4.6),
+      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.45, metalness: 0.2 }),
       count
     );
-    const stemMesh = new THREE.InstancedMesh(
-      new THREE.CylinderGeometry(0.28, 0.28, 1.0, 6),
-      new THREE.MeshBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.5 }),
-      count
-    );
-    const beaconMesh = new THREE.InstancedMesh(
-      new THREE.OctahedronGeometry(2.1, 0),
+    // Glowing platform safety-edge stripe in line color
+    const platGlowMesh = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(11.8, 0.35, 4.9),
       new THREE.MeshBasicMaterial({ color: 0xffffff }),
+      count
+    );
+    // Glass surface édicule (Montreal STM/REM street entrance pavilion)
+    const ediculeGlassMesh = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(5.6, 2.8, 4.2),
+      new THREE.MeshStandardMaterial({
+        color: 0x7dd3fc,
+        emissive: 0x38bdf8,
+        emissiveIntensity: 0.42,
+        roughness: 0.18,
+        metalness: 0.6,
+        transparent: true,
+        opacity: 0.82,
+      }),
+      count
+    );
+    // Glowing line-colored édicule roof canopy fascia
+    const ediculeCanopyMesh = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(6.4, 0.55, 4.9),
+      new THREE.MeshBasicMaterial({ color: 0xffffff }),
+      count
+    );
+    // Vertical glass elevator / escalator shaft connecting street to platform
+    const stemMesh = new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(0.65, 0.65, 1.0, 8),
+      new THREE.MeshBasicMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.48 }),
       count
     );
 
@@ -213,40 +367,56 @@ export function createFullNetworkStreamer({ scene, camera, controls, onFlyTo, on
       const wx = st.world ? st.world[0] : latLonToWorld(st.lat, st.lon).x;
       const wz = st.world ? st.world[1] : latLonToWorld(st.lat, st.lon).z;
       const wy = elevToWorldY(st.elevation_m || 0);
+      const isHub = st.lines.length > 1;
+      const isDowntown = Math.hypot(wx, wz) < 155;
 
       const primaryColor = lineColors.get(st.lines[0]) || (st.network === 'REM' ? '#7AC143' : '#38bdf8');
       color.set(primaryColor);
 
-      // Platform disc at exact elevation
+      // Platform slab + glowing LED edge at exact elevation
+      const sMult = isHub ? 1.35 : 1.0;
       dummy.position.set(wx, wy, wz);
-      dummy.rotation.set(0, 0, 0);
-      dummy.scale.set(st.lines.length > 1 ? 1.45 : 1.0, 1, st.lines.length > 1 ? 1.45 : 1.0);
+      dummy.rotation.set(0, 0.55, 0); // Aligned with Montreal street grid
+      dummy.scale.set(sMult, 1, sMult);
       dummy.updateMatrix();
       platMesh.setMatrixAt(idx, dummy.matrix);
-      platMesh.setColorAt(idx, color);
 
-      // Vertical surface-to-station connector stem
-      const topY = Math.max(wy + 6, 8);
+      dummy.position.set(wx, wy + 0.68, wz);
+      dummy.updateMatrix();
+      platGlowMesh.setMatrixAt(idx, dummy.matrix);
+      platGlowMesh.setColorAt(idx, color);
+
+      // Street-level glass édicule + colored canopy (hidden inside Downtown core to avoid duplicating custom édicules)
+      const edY = st.elevation_type === 'elevated' ? wy + 1.4 : 1.4;
+      dummy.position.set(wx, edY, wz);
+      dummy.scale.set(isDowntown ? 0.001 : sMult, isDowntown ? 0.001 : 1, isDowntown ? 0.001 : sMult);
+      dummy.updateMatrix();
+      ediculeGlassMesh.setMatrixAt(idx, dummy.matrix);
+
+      dummy.position.set(wx, edY + 1.65, wz);
+      dummy.updateMatrix();
+      ediculeCanopyMesh.setMatrixAt(idx, dummy.matrix);
+      ediculeCanopyMesh.setColorAt(idx, color);
+
+      // Vertical glowing access shaft between street and platform
+      const topY = Math.max(wy + 3.2, 3.2);
       const botY = Math.min(wy, 0);
-      const h = Math.max(2, topY - botY);
+      const h = Math.max(1.5, topY - botY);
       dummy.position.set(wx, botY + h * 0.5, wz);
-      dummy.scale.set(1, h, 1);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(isDowntown ? 0.001 : 1, isDowntown ? 0.001 : h, isDowntown ? 0.001 : 1);
       dummy.updateMatrix();
       stemMesh.setMatrixAt(idx, dummy.matrix);
-
-      // Floating diamond beacon above street level
-      dummy.position.set(wx, topY + 2.2, wz);
-      dummy.scale.setScalar(st.lines.length > 1 ? 1.35 : 0.95);
-      dummy.updateMatrix();
-      beaconMesh.setMatrixAt(idx, dummy.matrix);
-      beaconMesh.setColorAt(idx, color);
     });
 
     platMesh.instanceMatrix.needsUpdate = true;
-    platMesh.instanceColor.needsUpdate = true;
+    platGlowMesh.instanceMatrix.needsUpdate = true;
+    platGlowMesh.instanceColor.needsUpdate = true;
+    ediculeGlassMesh.instanceMatrix.needsUpdate = true;
+    ediculeCanopyMesh.instanceMatrix.needsUpdate = true;
+    ediculeCanopyMesh.instanceColor.needsUpdate = true;
     stemMesh.instanceMatrix.needsUpdate = true;
-    beaconMesh.instanceMatrix.needsUpdate = true;
-    stationGroup.add(platMesh, stemMesh, beaconMesh);
+    stationGroup.add(platMesh, platGlowMesh, ediculeGlassMesh, ediculeCanopyMesh, stemMesh);
 
     // 3. Build crisp 3D billboard name labels for all 94 stations (smart distance LOD)
     const MAJOR_NAMES = new Set([
@@ -362,8 +532,8 @@ export function createFullNetworkStreamer({ scene, camera, controls, onFlyTo, on
       const res = await fetch(`./data/${meta.file}`);
       if (!res.ok) return;
       const tileData = await res.json();
-      const geos = [];
-      const col = new THREE.Color();
+      const buckets = { glass: [], limestone: [], sandstone: [], brutalist: [] };
+      const roofGeos = [];
 
       (tileData.buildings || []).forEach((b) => {
         if (!b.p || b.p.length < 3) return;
@@ -381,34 +551,51 @@ export function createFullNetworkStreamer({ scene, camera, controls, onFlyTo, on
           const nonIdx = geo.index ? geo.toNonIndexed() : geo;
           if (geo.index) geo.dispose();
 
-          // Subtle architectural tint per building type
-          if (b.m === 'office' || b.m === 'commercial') col.setHex(0x6488b8);
-          else if (b.m === 'train_station' || b.m === 'university') col.setHex(0x88a2c4);
-          else if (b.m === 'apartments') col.setHex(0x7c8ca3);
-          else col.setHex(0x526176);
-
-          const vCount = nonIdx.attributes.position.count;
-          const colors = new Float32Array(vCount * 3);
-          for (let i = 0; i < vCount; i++) {
-            colors[i * 3] = col.r;
-            colors[i * 3 + 1] = col.g;
-            colors[i * 3 + 2] = col.b;
+          // Classify into Montreal PBR architectural facade styles (matches Downtown Gare Centrale!)
+          let style = 'brutalist';
+          if (b.m === 'office' || b.m === 'commercial' || b.m === 'hotel' || (b.h || 0) >= 28) {
+            style = 'glass';
+          } else if (b.m === 'university' || b.m === 'church' || b.m === 'hospital' || b.m === 'train_station') {
+            style = 'limestone';
+          } else if (b.m === 'apartments' || b.m === 'residential' || b.m === 'house' || b.m === 'dormitory') {
+            style = 'sandstone';
           }
-          nonIdx.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-          geos.push(nonIdx);
+          buckets[style].push(nonIdx);
+
+          const rGeo = new THREE.ShapeGeometry(shape);
+          rGeo.rotateX(-Math.PI / 2);
+          rGeo.translate(0, hUnits + 0.03, 0);
+          const rNonIdx = rGeo.index ? rGeo.toNonIndexed() : rGeo;
+          if (rGeo.index) rGeo.dispose();
+          roofGeos.push(rNonIdx);
         } catch {
           // Ignore malformed OSM footprint
         }
       });
 
-      if (geos.length) {
-        const merged = mergeGeometries(geos, false);
-        geos.forEach((g) => g.dispose());
+      const tileGroup = new THREE.Group();
+      const disposeList = [];
+      Object.entries(buckets).forEach(([style, list]) => {
+        if (!list.length) return;
+        const merged = mergeGeometries(list, false);
+        list.forEach((g) => g.dispose());
         if (merged) {
-          const mesh = new THREE.Mesh(merged, tileWallMat);
-          tilesGroup.add(mesh);
-          loadedTiles.set(key, { mesh, lastUsed: performance.now() });
+          tileGroup.add(new THREE.Mesh(merged, styleMats[style]));
+          disposeList.push(merged);
         }
+      });
+      if (roofGeos.length) {
+        const mergedRoofs = mergeGeometries(roofGeos, false);
+        roofGeos.forEach((g) => g.dispose());
+        if (mergedRoofs) {
+          tileGroup.add(new THREE.Mesh(mergedRoofs, roofMat));
+          disposeList.push(mergedRoofs);
+        }
+      }
+
+      if (disposeList.length) {
+        tilesGroup.add(tileGroup);
+        loadedTiles.set(key, { group: tileGroup, geos: disposeList, lastUsed: performance.now() });
       }
     } catch {
       // Tile failed silently
@@ -422,8 +609,8 @@ export function createFullNetworkStreamer({ scene, camera, controls, onFlyTo, on
     const entries = [...loadedTiles.entries()].sort((a, b) => a[1].lastUsed - b[1].lastUsed);
     while (entries.length > MAX_LOADED_TILES) {
       const [key, item] = entries.shift();
-      tilesGroup.remove(item.mesh);
-      item.mesh.geometry.dispose();
+      tilesGroup.remove(item.group);
+      item.geos.forEach((g) => g.dispose());
       loadedTiles.delete(key);
     }
   }
@@ -521,10 +708,13 @@ export function createFullNetworkStreamer({ scene, camera, controls, onFlyTo, on
       }
     }
 
-    // 3. Stream 3x3 OSM building tiles around camera target
+    // 3. Stream 3x3 OSM PBR building tiles + HD Zoom-17 satellite patch around camera target
     tileCheckAccum += rawDt;
     if (tileCheckAccum >= 0.35 && manifestData) {
       tileCheckAccum = 0;
+      if (camDist < 900 || netCabActive) {
+        ensureHdSatellitePatch(controls.target.x, controls.target.z);
+      }
       const tu = manifestData.stream_tile_units || 250;
       const cx = Math.floor(controls.target.x / tu);
       const cz = Math.floor(controls.target.z / tu);
@@ -579,6 +769,7 @@ export function createFullNetworkStreamer({ scene, camera, controls, onFlyTo, on
       camera.updateProjectionMatrix();
       controls.maxDistance = 6800;
 
+      buildGreaterMontrealSatelliteMap();
       buildNetworkTracksAndStations(networkData);
       buildFullNetworkFleet(networkData);
 
