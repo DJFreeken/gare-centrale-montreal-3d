@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "origin": [
+    45.5002,
+    -73.568
+  ],
+  "meters_per_unit": 4.0,
+  "stream_tile_meters": 1000.0,
+  "stream_tile_units": 250.0,
+  "downtown_core_bbox": [
+    45.493,
+    -73.5775,
+    45.5075,
+    -73.5585
+  ],
+  "total_mb": 0.03,
+  "tiles": []
+}

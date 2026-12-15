@@ -45,6 +45,9 @@
 
   <!-- Top-Right Compact Controls -->
   <div class="hud-topright">
+    <button id="btn-network-toggle" class="glass-pill hidden" title="Explorer les 94 stations STM + REM">
+      <span>🗺 Réseau</span>
+    </button>
     <button id="btn-ctrl-toggle" class="glass-pill" title="Mode Gestionnaire : Trains, Incidents, Neige">
       <span>🎛 Contrôle</span>
     </button>
@@ -132,6 +135,27 @@
     </div>
     <div id="departure-list" class="departure-list"></div>
     <button id="btn-stop-follow" class="stop-follow-btn hidden">Arrêter le suivi caméra</button>
+  </aside>
+
+  <!-- Full STM + REM 94-Station Explorer Drawer (auto-enabled when data/ is present) -->
+  <aside id="network-drawer" class="floating-drawer hidden">
+    <div class="drawer-head">
+      <span id="net-drawer-title">RÉSEAU COMPLET • STM + REM</span>
+      <button class="drawer-close" data-close="network-drawer">✕</button>
+    </div>
+    <button id="btn-net-overview" class="net-overview-btn" type="button">🌐 Vue Grand Montréal (45 km)</button>
+    <button id="btn-net-cab" class="net-cab-btn" type="button">🚆 Vue Cabine Réseau (94 st.)</button>
+    <button id="btn-net-chrono" class="net-chrono-btn" type="button">🏆 Missions Chrono 94 stations</button>
+    <input id="net-search" class="net-search" type="search" placeholder="Chercher une station (ex. Brossard, YUL, Berri)..." autocomplete="off" />
+    <div class="net-filters" id="net-filters">
+      <button class="net-filter-chip active" data-line="all">Tout</button>
+      <button class="net-filter-chip" data-line="REM">REM</button>
+      <button class="net-filter-chip" data-line="stm-1">1</button>
+      <button class="net-filter-chip" data-line="stm-2">2</button>
+      <button class="net-filter-chip" data-line="stm-4">4</button>
+      <button class="net-filter-chip" data-line="stm-5">5</button>
+    </div>
+    <div id="net-station-list" class="net-station-list"></div>
   </aside>
 
   <!-- First-Person Driver Cab HUD Overlay (visible only in Cab View) -->

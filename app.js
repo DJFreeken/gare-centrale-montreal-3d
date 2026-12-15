@@ -9,6 +9,8 @@ import { buildGareCentraleArchitecture } from './architecture.js';
 import { createSteamTexture } from './textures.js';
 import { createRealisticTrain, createSoundscape } from './train-realism.js';
 import { createChronoGame } from './game-engine.js';
+import { createFullNetworkStreamer } from './network-streamer.js';
+import { createChronoNetworkGame } from './chrono-network-game.js';
 
 // ============================================================================
 // 1. PBR RENDERER, ENVIRONMENT REFLECTIONS & SUBTLE PHOTOGRAPHIC BLOOM
@@ -682,13 +684,26 @@ btnCabMode.addEventListener('click', () => {
 });
 
 document.getElementById('btn-cab-next').addEventListener('click', () => {
+  if (typeof fullNetwork !== 'undefined' && fullNetwork.isNetworkCabActive()) {
+    fullNetwork.cycleNetworkCabLine();
+    return;
+  }
   if (!trains.length) return;
   const idx = trains.findIndex((t) => t.id === cabTrainId);
   const next = trains[(idx + 1) % trains.length];
   enterCabMode(next.id);
 });
 
-document.getElementById('btn-cab-exit').addEventListener('click', () => exitCabMode(true));
+document.getElementById('btn-cab-exit').addEventListener('click', () => {
+  if (typeof fullNetwork !== 'undefined' && fullNetwork.isNetworkCabActive()) {
+    fullNetwork.exitNetworkCabView();
+    controls.enabled = true;
+    cabHud.classList.add('hidden');
+    btnHeroPlay?.classList.remove('hidden');
+    return;
+  }
+  exitCabMode(true);
+});
 
 // Playable Speedrun Mode: Chrono RÉSO (REM -> Centre Bell / McGill / Beaver Hall)
 const btnChronoMode = document.getElementById('btn-chrono-mode');
@@ -730,6 +745,7 @@ function openChronoReso() {
   ctrlDrawer.classList.add('hidden');
   layersDrawer.classList.add('hidden');
   depDrawer.classList.add('hidden');
+  netDrawer?.classList.add('hidden');
   document.querySelectorAll('.mode-btn').forEach((b) => b.classList.remove('active'));
   btnChronoMode.classList.add('active');
   btnHeroPlay?.classList.add('hidden');
@@ -740,7 +756,16 @@ btnChronoMode.addEventListener('click', openChronoReso);
 btnHeroPlay?.addEventListener('click', openChronoReso);
 
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && cabMode) exitCabMode(true);
+  if (e.key === 'Escape') {
+    if (typeof fullNetwork !== 'undefined' && fullNetwork.isNetworkCabActive()) {
+      fullNetwork.exitNetworkCabView();
+      controls.enabled = true;
+      cabHud.classList.add('hidden');
+      btnHeroPlay?.classList.remove('hidden');
+    } else if (cabMode) {
+      exitCabMode(true);
+    }
+  }
 });
 
 document.getElementById('btn-zoom-in').addEventListener('click', () => camera.position.lerp(controls.target, 0.22));
@@ -795,22 +820,168 @@ document.getElementById('btn-fullscreen').addEventListener('click', () => {
 const ctrlDrawer = document.getElementById('ctrl-drawer');
 const layersDrawer = document.getElementById('layers-drawer');
 const depDrawer = document.getElementById('departures-drawer');
+const netDrawer = document.getElementById('network-drawer');
+const btnNetToggle = document.getElementById('btn-network-toggle');
 
 document.getElementById('btn-ctrl-toggle').addEventListener('click', () => {
   ctrlDrawer.classList.toggle('hidden');
   layersDrawer.classList.add('hidden');
   depDrawer.classList.add('hidden');
+  netDrawer?.classList.add('hidden');
 });
 document.getElementById('btn-layers-toggle').addEventListener('click', () => {
   layersDrawer.classList.toggle('hidden');
   ctrlDrawer.classList.add('hidden');
   depDrawer.classList.add('hidden');
+  netDrawer?.classList.add('hidden');
 });
 document.getElementById('btn-board-toggle').addEventListener('click', () => {
   depDrawer.classList.toggle('hidden');
   ctrlDrawer.classList.add('hidden');
   layersDrawer.classList.add('hidden');
+  netDrawer?.classList.add('hidden');
 });
+btnNetToggle?.addEventListener('click', () => {
+  netDrawer?.classList.toggle('hidden');
+  ctrlDrawer.classList.add('hidden');
+  layersDrawer.classList.add('hidden');
+  depDrawer.classList.add('hidden');
+});
+
+// Full STM + REM 94-Station Network & On-Demand OSM Tile Streamer
+let netFilterLine = 'all';
+let netStationsCache = [];
+const LINE_COLOR_MAP = {
+  'stm-1': '#009E49',
+  'stm-2': '#F38221',
+  'stm-4': '#FFD400',
+  'stm-5': '#0083CA',
+  'rem-a1': '#7AC143',
+  'rem-a2': '#7AC143',
+  'rem-a3': '#7AC143',
+};
+
+function renderNetworkStationList() {
+  const listEl = document.getElementById('net-station-list');
+  const searchEl = document.getElementById('net-search');
+  if (!listEl) return;
+  const q = (searchEl?.value || '').trim().toLowerCase();
+  const filtered = netStationsCache.filter((st) => {
+    const matchLine =
+      netFilterLine === 'all' ||
+      (netFilterLine === 'REM' ? st.network === 'REM' : st.lines.includes(netFilterLine));
+    const matchText = !q || st.name.toLowerCase().includes(q);
+    return matchLine && matchText;
+  });
+  listEl.innerHTML = filtered
+    .map((st) => {
+      const dots = st.lines
+        .slice(0, 3)
+        .map((lid) => `<span class="net-st-dot" style="background:${LINE_COLOR_MAP[lid] || '#38bdf8'}"></span>`)
+        .join('');
+      const elevLabel =
+        st.elevation_type === 'elevated' ? 'Viaduc' : st.elevation_type === 'surface' ? 'Surface' : 'Souterrain';
+      return `<button class="net-station-row" data-sid="${st.id}">
+        <div style="min-width:0">
+          <div class="net-st-name">${st.name}</div>
+          <div class="net-st-meta">${st.network} • ${elevLabel}</div>
+        </div>
+        <div class="net-st-dots">${dots}</div>
+      </button>`;
+    })
+    .join('');
+  listEl.querySelectorAll('.net-station-row').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      fullNetwork.flyToStation(btn.dataset.sid);
+    });
+  });
+}
+
+const fullNetwork = createFullNetworkStreamer({
+  scene,
+  camera,
+  controls,
+  onFlyTo: (pos, tgt) => {
+    exitCabMode(false);
+    followSelected = false;
+    document.getElementById('btn-stop-follow')?.classList.add('hidden');
+    glideCamera(pos, tgt);
+  },
+  onStatus: (info) => {
+    if (!info.ready) return;
+    netStationsCache = info.stations || [];
+    btnNetToggle?.classList.remove('hidden');
+    const titleEl = document.getElementById('net-drawer-title');
+    if (titleEl) {
+      titleEl.textContent = `RÉSEAU COMPLET • ${info.stationCount} STATIONS`;
+    }
+    renderNetworkStationList();
+  },
+});
+
+document.getElementById('btn-net-overview')?.addEventListener('click', () => {
+  if (fullNetwork.isNetworkCabActive()) {
+    fullNetwork.exitNetworkCabView();
+    controls.enabled = true;
+    cabHud.classList.add('hidden');
+  }
+  fullNetwork.flyToFullNetworkOverview();
+});
+
+document.getElementById('btn-net-cab')?.addEventListener('click', () => {
+  exitCabMode(false);
+  followSelected = false;
+  camTween = null;
+  netDrawer?.classList.add('hidden');
+  ctrlDrawer.classList.add('hidden');
+  layersDrawer.classList.add('hidden');
+  depDrawer.classList.add('hidden');
+  btnHeroPlay?.classList.add('hidden');
+  controls.enabled = false;
+  cabHud.classList.remove('hidden');
+  fullNetwork.startNetworkCabView((info) => {
+    const badge = document.getElementById('cab-badge');
+    const tagMap = { 'stm-1': 'tag-STM1', 'stm-2': 'tag-STM', 'stm-4': 'tag-EXO', 'stm-5': 'tag-VIA' };
+    badge.className = `dep-tag ${info.network === 'REM' ? 'tag-REM' : tagMap[info.lineId] || 'tag-STM'}`;
+    badge.textContent = info.network === 'REM' ? 'REM' : info.lineId.toUpperCase().replace('-', ' ');
+    document.getElementById('cab-dest').textContent = `→ ${info.dest}`;
+    const altStr = info.elevM > 2 ? `+${info.elevM}m viaduc` : info.elevM < -2 ? `${info.elevM}m tunnel` : 'surface';
+    document.getElementById('cab-next').textContent = `Secteur : ${info.nextStation} (${altStr})`;
+    document.getElementById('cab-speed').textContent = String(info.speedKmh);
+  });
+});
+
+const chronoNetGame = createChronoNetworkGame({
+  scene,
+  camera,
+  controls,
+  getNetworkData: () => fullNetwork.getData(),
+  onExit: () => {
+    btnHeroPlay?.classList.remove('hidden');
+  },
+});
+
+document.getElementById('btn-net-chrono')?.addEventListener('click', () => {
+  exitCabMode(false);
+  followSelected = false;
+  camTween = null;
+  netDrawer?.classList.add('hidden');
+  ctrlDrawer.classList.add('hidden');
+  layersDrawer.classList.add('hidden');
+  depDrawer.classList.add('hidden');
+  btnHeroPlay?.classList.add('hidden');
+  chronoNetGame.openMenu();
+});
+document.getElementById('net-search')?.addEventListener('input', renderNetworkStationList);
+document.querySelectorAll('.net-filter-chip').forEach((chip) => {
+  chip.addEventListener('click', () => {
+    netFilterLine = chip.dataset.line;
+    document.querySelectorAll('.net-filter-chip').forEach((c) => c.classList.toggle('active', c === chip));
+    renderNetworkStationList();
+  });
+});
+
+fullNetwork.init();
 
 // Quick Train Dispatch buttons (+REM, +STM 1, +STM 2, +EXO)
 document.querySelectorAll('.dispatch-btn').forEach((btn) => {
@@ -1146,6 +1317,8 @@ function animate() {
 
   cityDetails.update(rawDt, elapsed, isDayMode);
   stationInteriors.update(rawDt, elapsed);
+  fullNetwork.update(simSeconds, rawDt);
+  chronoNetGame.update(rawDt, elapsed);
 
   const gameActive = chronoGame.isActive();
   if (btnHeroPlay && (cabMode || gameActive) && !btnHeroPlay.classList.contains('hidden')) {
@@ -1199,7 +1372,7 @@ function animate() {
       }
     }
 
-    if (!cabMode) controls.update();
+    if (!cabMode && !fullNetwork.isNetworkCabActive()) controls.update();
   }
   composer.render();
 
