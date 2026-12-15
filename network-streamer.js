@@ -32,13 +32,17 @@ export function createFullNetworkStreamer({ scene, camera, controls, onFlyTo, on
   const fleetGroup = new THREE.Group();
   rootGroup.add(waterGroup, trackGroup, stationGroup, labelGroup, tilesGroup, fleetGroup);
 
+  const isMobile =
+    typeof window !== 'undefined' &&
+    (window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 768);
+
   let isReady = false;
   let networkData = null;
   let manifestData = null;
   let tileIndex = new Map(); // "tx,ty" -> tile meta
   const loadedTiles = new Map(); // "tx,ty" -> { group, lastUsed }
   const loadingTiles = new Set();
-  const MAX_LOADED_TILES = 16;
+  const MAX_LOADED_TILES = isMobile ? 9 : 16;
 
   // Simulated 24h full-network trains (fast InstancedMesh)
   const lineCurves = new Map(); // lineId -> { curve, line, length }
@@ -90,17 +94,17 @@ export function createFullNetworkStreamer({ scene, camera, controls, onFlyTo, on
     side: THREE.DoubleSide,
   });
 
-  // Dynamic HD Zoom-17 Satellite Patch Streamer (1 km x 1 km crisp aerial around active station)
+  // Dynamic HD Zoom-17 Satellite Patch Streamer (crisp aerial around active station; leaner on mobile VRAM)
   const hdSatGroup = new THREE.Group();
   waterGroup.add(hdSatGroup);
   const loadedHdPatches = new Map(); // "bx,by" -> { mesh, texture, lastUsed }
-  const MAX_HD_PATCHES = 6;
+  const MAX_HD_PATCHES = isMobile ? 3 : 6;
   const originTile17 = latLonToTileFloat(ORIGIN_LAT, ORIGIN_LON, TILE_ZOOM);
 
   function ensureHdSatellitePatch(wx, wz) {
     // Skip Downtown core (already has its own ultra-crisp 7x7 Zoom-17 satellite at y = 0)
     if (Math.hypot(wx, wz) < 175) return;
-    const blockTiles = 5; // 5x5 Zoom-17 tiles (~1.07 km x 1.07 km)
+    const blockTiles = isMobile ? 3 : 5; // 3x3 (~650m) on mobile VRAM, 5x5 (~1.07km) on desktop
     const txFloat = originTile17.x + wx / TILE_UNITS;
     const tyFloat = originTile17.y + wz / TILE_UNITS;
     const bx = Math.floor(txFloat / blockTiles);
@@ -122,7 +126,7 @@ export function createFullNetworkStreamer({ scene, camera, controls, onFlyTo, on
 
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
-    texture.anisotropy = 8;
+    texture.anisotropy = isMobile ? 4 : 8;
 
     const startTX = bx * blockTiles;
     const startTY = by * blockTiles;
@@ -181,8 +185,8 @@ export function createFullNetworkStreamer({ scene, camera, controls, onFlyTo, on
    * West Island (Anse-à-l'Orme/YUL) and Deux-Montagnes — aligned 1:1 with the Zoom-17 Downtown core!
    */
   function buildGreaterMontrealSatelliteMap() {
-    const MACRO_ZOOM = 12;
-    const gridRadius = 4; // 9x9 tiles = ~61.7 km x 61.7 km
+    const MACRO_ZOOM = isMobile ? 11 : 12;
+    const gridRadius = isMobile ? 2 : 4; // 5x5 @ z11 (~68 km, 1280px) on mobile vs 9x9 @ z12 (~62 km, 2304px) on desktop
     const gridCount = gridRadius * 2 + 1;
     const tilePx = 256;
 
@@ -200,7 +204,7 @@ export function createFullNetworkStreamer({ scene, camera, controls, onFlyTo, on
 
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
-    texture.anisotropy = 8;
+    texture.anisotropy = isMobile ? 4 : 8;
 
     for (let dy = -gridRadius; dy <= gridRadius; dy++) {
       for (let dx = -gridRadius; dx <= gridRadius; dx++) {

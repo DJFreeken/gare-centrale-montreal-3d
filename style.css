@@ -688,6 +688,23 @@ html, body {
 .cn-victory { text-align: center; }
 .cn-big-time { font-size: 40px; font-weight: 700; color: #4ade80; margin: 10px 0; }
 
+/* Mobile touch & compact layout for 94-station Network Drawer & Chrono HUD */
+@media (max-width: 640px) {
+  #network-drawer {
+    width: calc(100vw - 20px);
+    right: 10px;
+    left: 10px;
+    max-height: 70vh;
+  }
+  .net-station-list { max-height: 36vh; }
+  .net-station-row { padding: 9px 10px; font-size: 12px; }
+  .net-filter-chip { padding: 6px 10px; font-size: 11px; }
+  .chrono-net-hud { top: 58px; width: calc(100vw - 16px); }
+  .cn-hud-bar { padding: 10px 12px; }
+  .cn-act-btn { padding: 9px 10px; }
+  .cn-alight-btn { padding: 11px 12px; font-size: 13px; }
+}
+
 /* Bottom-Left Hint */
 .hud-bottomleft {
   position: fixed;
