@@ -40,9 +40,79 @@ export function createFullNetworkStreamer({ scene, camera, controls, onFlyTo, on
   let networkData = null;
   let manifestData = null;
   let tileIndex = new Map(); // "tx,ty" -> tile meta
-  const loadedTiles = new Map(); // "tx,ty" -> { group, lastUsed }
+  const loadedTiles = new Map(); // "tx,ty" -> { group, geos, lastUsed }
   const loadingTiles = new Set();
-  const MAX_LOADED_TILES = isMobile ? 9 : 16;
+  const MAX_LOADED_TILES = isMobile ? 16 : 49;
+
+  // Citywide 3D Macro LOD (27,736 buildings across ALL 911 tiles in 1 draw call!)
+  let macroInstMesh = null;
+  let macroEntries = [];
+  const macroTileIndices = new Map(); // "tx,ty" -> number[]
+
+  function setMacroTileVisible(key, visible) {
+    if (!macroInstMesh) return;
+    const indices = macroTileIndices.get(key);
+    if (!indices || !indices.length) return;
+    for (let i = 0; i < indices.length; i++) {
+      const idx = indices[i];
+      const b = macroEntries[idx];
+      dummy.position.set(b[0], b[4] * 0.5, b[1]);
+      dummy.rotation.set(0, 0, 0);
+      if (visible) dummy.scale.set(b[2], b[4], b[3]);
+      else dummy.scale.set(0.0001, 0.0001, 0.0001);
+      dummy.updateMatrix();
+      macroInstMesh.setMatrixAt(idx, dummy.matrix);
+    }
+    macroInstMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  async function loadCitywideMacro3D() {
+    try {
+      const res = await fetch('./data/city_macro_lod.json');
+      if (!res.ok) return;
+      const data = await res.json();
+      const raw = data.buildings || [];
+      // Render all 27.7k buildings on desktop (every 2nd on mobile for smooth 60 FPS)
+      macroEntries = isMobile ? raw.filter((_, i) => i % 2 === 0) : raw;
+      if (!macroEntries.length) return;
+
+      const geo = new THREE.BoxGeometry(1, 1, 1);
+      const mat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        emissive: 0x2b3a52,
+        emissiveIntensity: 0.68,
+        roughness: 0.62,
+        metalness: 0.25,
+      });
+      macroInstMesh = new THREE.InstancedMesh(geo, mat, macroEntries.length);
+      macroInstMesh.frustumCulled = false;
+
+      const styleHex = [0xa8d1f7, 0xe2d5c1, 0xd9b89c, 0x9fb2c9];
+      const col = new THREE.Color();
+      for (let i = 0; i < macroEntries.length; i++) {
+        const b = macroEntries[i]; // [cx, cz, w, dep, h, style, tx, ty]
+        const key = `${b[6]},${b[7]}`;
+        if (!macroTileIndices.has(key)) macroTileIndices.set(key, []);
+        macroTileIndices.get(key).push(i);
+
+        const hidden = loadedTiles.has(key);
+        dummy.position.set(b[0], b[4] * 0.5, b[1]);
+        dummy.rotation.set(0, 0, 0);
+        if (hidden) dummy.scale.set(0.0001, 0.0001, 0.0001);
+        else dummy.scale.set(b[2], b[4], b[3]);
+        dummy.updateMatrix();
+        macroInstMesh.setMatrixAt(i, dummy.matrix);
+
+        col.setHex(styleHex[b[5]] || 0x8795a8);
+        macroInstMesh.setColorAt(i, col);
+      }
+      macroInstMesh.instanceMatrix.needsUpdate = true;
+      macroInstMesh.instanceColor.needsUpdate = true;
+      tilesGroup.add(macroInstMesh);
+    } catch {
+      // Optional citywide macro layer
+    }
+  }
 
   // Simulated 24h full-network trains (fast InstancedMesh)
   const lineCurves = new Map(); // lineId -> { curve, line, length }
@@ -145,10 +215,12 @@ export function createFullNetworkStreamer({ scene, camera, controls, onFlyTo, on
     const totalUnits = blockTiles * TILE_UNITS;
     const mat = new THREE.MeshStandardMaterial({
       map: texture,
+      color: 0x6780a3,
       roughness: 0.88,
       metalness: 0.05,
       transparent: true,
-      opacity: 0.94,
+      opacity: 0.74,
+      depthWrite: false,
     });
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(totalUnits, totalUnits), mat);
     mesh.rotation.x = -Math.PI / 2;
@@ -223,11 +295,12 @@ export function createFullNetworkStreamer({ scene, camera, controls, onFlyTo, on
     const totalUnits = gridCount * tileUnits12;
     const mat = new THREE.MeshStandardMaterial({
       map: texture,
-      color: 0x8ea6c7, // Subtle twilight blue-slate tint so glowing STM/REM lines pop
+      color: 0x526b8c, // Seamless dusk blue-slate matching Downtown core
       roughness: 0.92,
       metalness: 0.05,
       transparent: true,
-      opacity: 0.94,
+      opacity: 0.62,
+      depthWrite: false, // Lets glowing underground STM Metro lines & trains shine cleanly through!
     });
 
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(totalUnits, totalUnits), mat);
@@ -284,14 +357,14 @@ export function createFullNetworkStreamer({ scene, camera, controls, onFlyTo, on
       const len = curve.getLength();
       lineCurves.set(line.id, { curve, line, length: len });
 
-      const radius = line.network === 'REM' ? 1.85 : 1.65;
+      const radius = line.network === 'REM' ? 2.8 : 2.5;
       const segs = Math.min(320, Math.max(40, Math.floor(len / 14)));
       const tubeGeo = new THREE.TubeGeometry(curve, segs, radius, 6, false);
       const mat = new THREE.MeshStandardMaterial({
         color: new THREE.Color(line.color),
         emissive: new THREE.Color(line.color),
-        emissiveIntensity: 0.78,
-        roughness: 0.3,
+        emissiveIntensity: 0.92,
+        roughness: 0.25,
         metalness: 0.15,
       });
       trackGroup.add(new THREE.Mesh(tubeGeo, mat));
@@ -600,6 +673,7 @@ export function createFullNetworkStreamer({ scene, camera, controls, onFlyTo, on
       if (disposeList.length) {
         tilesGroup.add(tileGroup);
         loadedTiles.set(key, { group: tileGroup, geos: disposeList, lastUsed: performance.now() });
+        setMacroTileVisible(key, false);
       }
     } catch {
       // Tile failed silently
@@ -616,6 +690,7 @@ export function createFullNetworkStreamer({ scene, camera, controls, onFlyTo, on
       tilesGroup.remove(item.group);
       item.geos.forEach((g) => g.dispose());
       loadedTiles.delete(key);
+      setMacroTileVisible(key, true);
     }
   }
 
@@ -712,19 +787,20 @@ export function createFullNetworkStreamer({ scene, camera, controls, onFlyTo, on
       }
     }
 
-    // 3. Stream 3x3 OSM PBR building tiles + HD Zoom-17 satellite patch around camera target
+    // 3. Stream 5x5 (desktop) / 3x3 (mobile) full-detail PBR OSM tiles + HD Zoom-17 satellite patch
     tileCheckAccum += rawDt;
     if (tileCheckAccum >= 0.35 && manifestData) {
       tileCheckAccum = 0;
-      if (camDist < 900 || netCabActive) {
+      if (camDist < 1100 || netCabActive) {
         ensureHdSatellitePatch(controls.target.x, controls.target.z);
       }
       const tu = manifestData.stream_tile_units || 250;
       const cx = Math.floor(controls.target.x / tu);
       const cz = Math.floor(controls.target.z / tu);
+      const radius = isMobile ? 1 : 2; // 5x5 km full PBR around camera on desktop, 3x3 km on mobile
       const now = performance.now();
-      for (let dz = -1; dz <= 1; dz++) {
-        for (let dx = -1; dx <= 1; dx++) {
+      for (let dz = -radius; dz <= radius; dz++) {
+        for (let dx = -radius; dx <= radius; dx++) {
           const key = `${cx + dx},${cz + dz}`;
           if (loadedTiles.has(key)) {
             loadedTiles.get(key).lastUsed = now;
@@ -785,7 +861,7 @@ export function createFullNetworkStreamer({ scene, camera, controls, onFlyTo, on
         // Optional
       }
 
-      // Optional OSM tile manifest
+      // Optional OSM tile manifest + Citywide 3D Macro LOD (all 911 tiles visible simultaneously!)
       try {
         const manRes = await fetch('./data/manifest.json');
         if (manRes.ok) {
@@ -795,6 +871,7 @@ export function createFullNetworkStreamer({ scene, camera, controls, onFlyTo, on
       } catch {
         // Optional
       }
+      loadCitywideMacro3D();
 
       isReady = true;
       if (onStatus) {
