@@ -56,9 +56,10 @@ export function createFullNetworkStreamer({ scene, camera, controls, onFlyTo, on
     for (let i = 0; i < indices.length; i++) {
       const idx = indices[i];
       const b = macroEntries[idx];
-      dummy.position.set(b[0], b[4] * 0.5, b[1]);
+      const visH = Math.max(2.6, b[4] * 1.25);
+      dummy.position.set(b[0], visH * 0.5, b[1]);
       dummy.rotation.set(0, 0, 0);
-      if (visible) dummy.scale.set(b[2], b[4], b[3]);
+      if (visible) dummy.scale.set(b[2], visH, b[3]);
       else dummy.scale.set(0.0001, 0.0001, 0.0001);
       dummy.updateMatrix();
       macroInstMesh.setMatrixAt(idx, dummy.matrix);
@@ -77,17 +78,22 @@ export function createFullNetworkStreamer({ scene, camera, controls, onFlyTo, on
       if (!macroEntries.length) return;
 
       const geo = new THREE.BoxGeometry(1, 1, 1);
+      // Reuse Gare Centrale illuminated dusk glass PBR facade texture on ALL 27,736 citywide buildings!
+      const macroMaps = setupTileTex(createBuildingMaps('glass', 6, 8), 1.5, 1.5);
       const mat = new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        emissive: 0x2b3a52,
-        emissiveIntensity: 0.68,
-        roughness: 0.62,
-        metalness: 0.25,
+        map: macroMaps.map,
+        roughnessMap: macroMaps.roughnessMap,
+        emissiveMap: macroMaps.emissiveMap,
+        color: 0xdbe8f6,
+        emissive: 0xfde68a,
+        emissiveIntensity: 0.72,
+        roughness: 0.75,
+        metalness: 0.35,
       });
       macroInstMesh = new THREE.InstancedMesh(geo, mat, macroEntries.length);
       macroInstMesh.frustumCulled = false;
 
-      const styleHex = [0xa8d1f7, 0xe2d5c1, 0xd9b89c, 0x9fb2c9];
+      const styleHex = [0xdbe8f6, 0xefe5d5, 0xe8cdb8, 0xc7d2e0];
       const col = new THREE.Color();
       for (let i = 0; i < macroEntries.length; i++) {
         const b = macroEntries[i]; // [cx, cz, w, dep, h, style, tx, ty]
@@ -95,15 +101,17 @@ export function createFullNetworkStreamer({ scene, camera, controls, onFlyTo, on
         if (!macroTileIndices.has(key)) macroTileIndices.set(key, []);
         macroTileIndices.get(key).push(i);
 
+        // Give suburban/regional skylines clear 3D presence from high altitude
+        const visH = Math.max(2.6, b[4] * 1.25);
         const hidden = loadedTiles.has(key);
-        dummy.position.set(b[0], b[4] * 0.5, b[1]);
+        dummy.position.set(b[0], visH * 0.5, b[1]);
         dummy.rotation.set(0, 0, 0);
         if (hidden) dummy.scale.set(0.0001, 0.0001, 0.0001);
-        else dummy.scale.set(b[2], b[4], b[3]);
+        else dummy.scale.set(b[2], visH, b[3]);
         dummy.updateMatrix();
         macroInstMesh.setMatrixAt(i, dummy.matrix);
 
-        col.setHex(styleHex[b[5]] || 0x8795a8);
+        col.setHex(styleHex[b[5]] || 0xc7d2e0);
         macroInstMesh.setColorAt(i, col);
       }
       macroInstMesh.instanceMatrix.needsUpdate = true;
@@ -357,17 +365,31 @@ export function createFullNetworkStreamer({ scene, camera, controls, onFlyTo, on
       const len = curve.getLength();
       lineCurves.set(line.id, { curve, line, length: len });
 
-      const radius = line.network === 'REM' ? 2.8 : 2.5;
+      const radius = line.network === 'REM' ? 4.4 : 3.8;
       const segs = Math.min(320, Math.max(40, Math.floor(len / 14)));
       const tubeGeo = new THREE.TubeGeometry(curve, segs, radius, 6, false);
       const mat = new THREE.MeshStandardMaterial({
         color: new THREE.Color(line.color),
         emissive: new THREE.Color(line.color),
-        emissiveIntensity: 0.92,
-        roughness: 0.25,
-        metalness: 0.15,
+        emissiveIntensity: 1.05,
+        roughness: 0.22,
+        metalness: 0.12,
       });
       trackGroup.add(new THREE.Mesh(tubeGeo, mat));
+
+      // Surface luminous transit corridor trace for underground STM lines so all 4 Metro lines
+      // shine unmistakably across the entire 45 km map even above the satellite layer!
+      if (line.network === 'STM') {
+        const surfPts = pts.map((v) => new THREE.Vector3(v.x, 1.2, v.z));
+        const surfCurve = new THREE.CatmullRomCurve3(surfPts, false, 'centripetal', 0.35);
+        const surfTube = new THREE.TubeGeometry(surfCurve, segs, 3.0, 5, false);
+        const surfMat = new THREE.MeshBasicMaterial({
+          color: new THREE.Color(line.color),
+          transparent: true,
+          opacity: 0.88,
+        });
+        trackGroup.add(new THREE.Mesh(surfTube, surfMat));
+      }
 
       // Add viaduct piers for elevated REM sections (y > 1.5 units = 6 m)
       if (line.network === 'REM') {
@@ -495,45 +517,57 @@ export function createFullNetworkStreamer({ scene, camera, controls, onFlyTo, on
     stemMesh.instanceMatrix.needsUpdate = true;
     stationGroup.add(platMesh, platGlowMesh, ediculeGlassMesh, ediculeCanopyMesh, stemMesh);
 
-    // 3. Build crisp 3D billboard name labels for all 94 stations (smart distance LOD)
+    // 3. Build crisp 3D billboard name labels for all 94 stations (clean STM names + full 45 km visibility)
+    function formatStationName(raw) {
+      const stripped = raw.replace(/^station\s+/i, '').trim();
+      if (stripped === stripped.toUpperCase()) {
+        return stripped
+          .toLowerCase()
+          .replace(/(^|[\s\-–/'])([a-zàâäéèêëïîôöùûüç])/g, (_, sep, ch) => sep + ch.toUpperCase());
+      }
+      return stripped;
+    }
+
     const MAJOR_NAMES = new Set([
-      'Gare Centrale', 'Berri-UQAM', 'Lionel-Groulx', 'Jean-Talon', 'Snowdon',
-      'Brossard', 'Panama', 'Île-des-Sœurs', 'Édouard-Montpetit', 'Bois-Franc',
-      'Deux-Montagnes', "Anse-à-l'Orme", 'YUL–Aéroport-Montréal-Trudeau',
-      'Montmorency', 'Côte-Vertu', 'Angrignon', 'Honoré-Beaugrand',
-      'Longueuil–Université-de-Sherbrooke', 'Saint-Michel', 'McGill',
+      'gare centrale', 'berri-uqam', 'lionel-groulx', 'jean-talon', 'snowdon',
+      'brossard', 'panama', 'île-des-sœurs', 'édouard-montpetit', 'bois-franc',
+      'deux-montagnes', "anse-à-l'orme", 'yul–aéroport-montréal-trudeau',
+      'montmorency', 'côte-vertu', 'angrignon', 'honoré-beaugrand',
+      'longueuil–université-de-sherbrooke', 'longueuil-université-de-sherbrooke',
+      'saint-michel', 'mcgill', 'cartier', 'de la concorde', 'pierrefonds-roxboro',
+      'fairview–pointe-claire', 'kirkland',
     ]);
 
     function makeStationLabelSprite(name, hexColor, isMajor) {
       const canvas = document.createElement('canvas');
-      canvas.width = 384;
-      canvas.height = 72;
+      canvas.width = 420;
+      canvas.height = 76;
       const ctx = canvas.getContext('2d');
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
       // Pill background
-      const padX = 14;
-      const r = 20;
-      ctx.fillStyle = isMajor ? 'rgba(9, 14, 26, 0.88)' : 'rgba(15, 23, 42, 0.78)';
+      const padX = 12;
+      const r = 22;
+      ctx.fillStyle = isMajor ? 'rgba(9, 14, 26, 0.92)' : 'rgba(15, 23, 42, 0.82)';
       ctx.strokeStyle = hexColor;
-      ctx.lineWidth = isMajor ? 4 : 2.5;
+      ctx.lineWidth = isMajor ? 5 : 3;
       ctx.beginPath();
-      ctx.roundRect(padX, 10, canvas.width - padX * 2, 52, r);
+      ctx.roundRect(padX, 8, canvas.width - padX * 2, 60, r);
       ctx.fill();
       ctx.stroke();
 
       // Color dot
       ctx.fillStyle = hexColor;
       ctx.beginPath();
-      ctx.arc(38, 36, 9, 0, Math.PI * 2);
+      ctx.arc(40, 38, 10, 0, Math.PI * 2);
       ctx.fill();
 
       // Station title
-      ctx.fillStyle = '#f8fafc';
-      ctx.font = `${isMajor ? '700 22px' : '600 19px'} Inter, -apple-system, sans-serif`;
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `${isMajor ? '700 24px' : '600 20px'} Inter, -apple-system, sans-serif`;
       ctx.textBaseline = 'middle';
-      const shortName = name.length > 24 ? name.slice(0, 23) + '…' : name;
-      ctx.fillText(shortName, 56, 37);
+      const shortName = name.length > 23 ? name.slice(0, 22) + '…' : name;
+      ctx.fillText(shortName, 60, 39);
 
       const tex = new THREE.CanvasTexture(canvas);
       tex.colorSpace = THREE.SRGBColorSpace;
@@ -544,13 +578,15 @@ export function createFullNetworkStreamer({ scene, camera, controls, onFlyTo, on
     }
 
     data.stations.forEach((st) => {
+      const displayName = formatStationName(st.name);
+      st.name = displayName;
       const wx = st.world ? st.world[0] : latLonToWorld(st.lat, st.lon).x;
       const wz = st.world ? st.world[1] : latLonToWorld(st.lat, st.lon).z;
-      const wy = Math.max(12, elevToWorldY(st.elevation_m || 0) + 12);
+      const wy = Math.max(14, elevToWorldY(st.elevation_m || 0) + 14);
       const primaryColor = lineColors.get(st.lines[0]) || (st.network === 'REM' ? '#7AC143' : '#38bdf8');
-      const isMajor = MAJOR_NAMES.has(st.name) || st.lines.length > 1;
+      const isMajor = MAJOR_NAMES.has(displayName.toLowerCase()) || st.lines.length > 1;
       const isDowntown = Math.hypot(wx, wz) < 165;
-      const sprite = makeStationLabelSprite(st.name, primaryColor, isMajor);
+      const sprite = makeStationLabelSprite(displayName, primaryColor, isMajor);
       sprite.position.set(wx, wy, wz);
       labelGroup.add(sprite);
       stationLabels.push({ sprite, pos: sprite.position, isMajor, isDowntown });
@@ -718,13 +754,21 @@ export function createFullNetworkStreamer({ scene, camera, controls, onFlyTo, on
       trainInstMesh.instanceMatrix.needsUpdate = true;
     }
 
-    // 2. Dynamically adjust fog when zoomed out over Greater Montreal
+    // 2. Dynamically adjust fog when zoomed out over Greater Montreal (crystal clear at 45 km!)
     const camDist = camera.position.distanceTo(controls.target);
     if (scene.fog) {
-      scene.fog.density = netCabActive ? 0.00035 : camDist > 600 ? 0.00018 : camDist > 300 ? 0.00065 : 0.0014;
+      scene.fog.density = netCabActive
+        ? 0.00035
+        : camDist > 1800
+        ? 0.000025
+        : camDist > 600
+        ? 0.00012
+        : camDist > 300
+        ? 0.00055
+        : 0.0014;
     }
 
-    // 2b. Update 3D station billboard labels (smart LOD & constant screen readability)
+    // 2b. Update 3D station billboard labels (all 26+ major hubs visible from 45 km, all 94 when zoomed in!)
     const camPos = camera.position;
     for (let i = 0; i < stationLabels.length; i++) {
       const item = stationLabels[i];
@@ -733,11 +777,11 @@ export function createFullNetworkStreamer({ scene, camera, controls, onFlyTo, on
         item.sprite.visible = false;
         continue;
       }
-      const show = item.isMajor ? d < 6200 : d < 950;
+      const show = item.isMajor ? d < 22000 : d < 2800;
       item.sprite.visible = show;
       if (show) {
-        const sc = Math.max(18, Math.min(240, d * 0.095));
-        item.sprite.scale.set(sc, sc * (72 / 384), 1);
+        const sc = Math.max(20, Math.min(720, d * 0.088));
+        item.sprite.scale.set(sc, sc * (76 / 420), 1);
       }
     }
 
@@ -828,10 +872,10 @@ export function createFullNetworkStreamer({ scene, camera, controls, onFlyTo, on
 
   function flyToFullNetworkOverview() {
     if (!onFlyTo) return;
-    // Macro view embracing Montreal Island + Laval + South Shore (Brossard -> Deux-Montagnes)
+    // True 45 km panoramic framing: Brossard <-> Île-des-Sœurs <-> Gare Centrale <-> Laval (Montmorency) <-> YUL <-> Anse-à-l'Orme <-> Deux-Montagnes!
     onFlyTo(
-      new THREE.Vector3(240, 2900, 2200),
-      new THREE.Vector3(-420, 0, -180)
+      new THREE.Vector3(-1950, 9400, 7600),
+      new THREE.Vector3(-2000, 0, -200)
     );
   }
 
@@ -844,10 +888,10 @@ export function createFullNetworkStreamer({ scene, camera, controls, onFlyTo, on
       }
       networkData = await netRes.json();
 
-      // Expand camera clipping & orbit range for the 45 km x 30 km Greater Montreal network
-      camera.far = 22000;
+      // Expand camera clipping & orbit range to frame the entire 45 km Greater Montreal region (Brossard -> Deux-Montagnes & Laval)
+      camera.far = 42000;
       camera.updateProjectionMatrix();
-      controls.maxDistance = 6800;
+      controls.maxDistance = 16500;
 
       buildGreaterMontrealSatelliteMap();
       buildNetworkTracksAndStations(networkData);

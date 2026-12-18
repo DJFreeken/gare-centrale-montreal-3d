@@ -9,8 +9,8 @@ import { buildGareCentraleArchitecture } from './architecture.js';
 import { createSteamTexture } from './textures.js';
 import { createRealisticTrain, createSoundscape } from './train-realism.js';
 import { createChronoGame } from './game-engine.js';
-import { createFullNetworkStreamer } from './network-streamer.js';
-import { createChronoNetworkGame } from './chrono-network-game.js';
+import { createFullNetworkStreamer } from './network-streamer.js?v=3';
+import { createChronoNetworkGame } from './chrono-network-game.js?v=3';
 
 // ============================================================================
 // 1. PBR RENDERER, ENVIRONMENT REFLECTIONS & SUBTLE PHOTOGRAPHIC BLOOM
