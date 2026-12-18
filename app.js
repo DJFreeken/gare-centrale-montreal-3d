@@ -9,8 +9,8 @@ import { buildGareCentraleArchitecture } from './architecture.js';
 import { createSteamTexture } from './textures.js';
 import { createRealisticTrain, createSoundscape } from './train-realism.js';
 import { createChronoGame } from './game-engine.js';
-import { createFullNetworkStreamer } from './network-streamer.js?v=3';
-import { createChronoNetworkGame } from './chrono-network-game.js?v=3';
+import { createFullNetworkStreamer } from './network-streamer.js?v=4';
+import { createChronoNetworkGame } from './chrono-network-game.js?v=4';
 
 // ============================================================================
 // 1. PBR RENDERER, ENVIRONMENT REFLECTIONS & SUBTLE PHOTOGRAPHIC BLOOM
@@ -679,8 +679,30 @@ function updateCabHud(t) {
 }
 
 btnCabMode.addEventListener('click', () => {
-  if (cabMode) exitCabMode(true);
-  else enterCabMode(selectedTrainId);
+  if (typeof fullNetwork !== 'undefined' && fullNetwork.isNetworkCabActive()) {
+    fullNetwork.exitNetworkCabView();
+    controls.enabled = true;
+    cabHud.classList.add('hidden');
+    btnCabMode.classList.remove('active');
+    btnHeroPlay?.classList.remove('hidden');
+    return;
+  }
+  if (cabMode) {
+    exitCabMode(true);
+    return;
+  }
+  // When full 94-station STM+REM network is loaded, launch Full-Network Cab View directly!
+  if (typeof fullNetwork !== 'undefined' && fullNetwork.isReady()) {
+    launchFullNetworkCabView();
+  } else {
+    enterCabMode(selectedTrainId);
+  }
+});
+
+document.getElementById('btn-cab-skip')?.addEventListener('click', () => {
+  if (typeof fullNetwork !== 'undefined' && fullNetwork.isNetworkCabActive()) {
+    fullNetwork.skipToNextCabStation();
+  }
 });
 
 document.getElementById('btn-cab-next').addEventListener('click', () => {
@@ -699,6 +721,7 @@ document.getElementById('btn-cab-exit').addEventListener('click', () => {
     fullNetwork.exitNetworkCabView();
     controls.enabled = true;
     cabHud.classList.add('hidden');
+    btnCabMode.classList.remove('active');
     btnHeroPlay?.classList.remove('hidden');
     return;
   }
@@ -761,6 +784,7 @@ window.addEventListener('keydown', (e) => {
       fullNetwork.exitNetworkCabView();
       controls.enabled = true;
       cabHud.classList.add('hidden');
+      btnCabMode.classList.remove('active');
       btnHeroPlay?.classList.remove('hidden');
     } else if (cabMode) {
       exitCabMode(true);
@@ -928,7 +952,7 @@ document.getElementById('btn-net-overview')?.addEventListener('click', () => {
   fullNetwork.flyToFullNetworkOverview();
 });
 
-document.getElementById('btn-net-cab')?.addEventListener('click', () => {
+function launchFullNetworkCabView() {
   exitCabMode(false);
   followSelected = false;
   camTween = null;
@@ -937,6 +961,8 @@ document.getElementById('btn-net-cab')?.addEventListener('click', () => {
   layersDrawer.classList.add('hidden');
   depDrawer.classList.add('hidden');
   btnHeroPlay?.classList.add('hidden');
+  document.querySelectorAll('.mode-btn').forEach((b) => b.classList.remove('active'));
+  btnCabMode.classList.add('active');
   controls.enabled = false;
   cabHud.classList.remove('hidden');
   fullNetwork.startNetworkCabView((info) => {
@@ -946,10 +972,13 @@ document.getElementById('btn-net-cab')?.addEventListener('click', () => {
     badge.textContent = info.network === 'REM' ? 'REM' : info.lineId.toUpperCase().replace('-', ' ');
     document.getElementById('cab-dest').textContent = `→ ${info.dest}`;
     const altStr = info.elevM > 2 ? `+${info.elevM}m viaduc` : info.elevM < -2 ? `${info.elevM}m tunnel` : 'surface';
-    document.getElementById('cab-next').textContent = `Secteur : ${info.nextStation} (${altStr})`;
+    const stCounter = info.stationTotal ? ` (${info.stationIndex}/${info.stationTotal})` : '';
+    document.getElementById('cab-next').textContent = `${info.nextStation}${stCounter} • ${altStr}`;
     document.getElementById('cab-speed').textContent = String(info.speedKmh);
   });
-});
+}
+
+document.getElementById('btn-net-cab')?.addEventListener('click', launchFullNetworkCabView);
 
 const chronoNetGame = createChronoNetworkGame({
   scene,
@@ -1317,7 +1346,7 @@ function animate() {
 
   cityDetails.update(rawDt, elapsed, isDayMode);
   stationInteriors.update(rawDt, elapsed);
-  fullNetwork.update(simSeconds, rawDt);
+  fullNetwork.update(simSeconds, rawDt, simSpeed, isPaused);
   chronoNetGame.update(rawDt, elapsed);
 
   const gameActive = chronoGame.isActive();

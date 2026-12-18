@@ -731,7 +731,7 @@ export function createFullNetworkStreamer({ scene, camera, controls, onFlyTo, on
   }
 
   let tileCheckAccum = 0;
-  function update(simSeconds, rawDt) {
+  function update(simSeconds, rawDt, simSpeed = 1, isPaused = false) {
     if (!isReady) return;
 
     // 1. Animate full-network STM + REM fleet
@@ -785,36 +785,43 @@ export function createFullNetworkStreamer({ scene, camera, controls, onFlyTo, on
       }
     }
 
-    // 2c. Full-Network First-Person Cab View camera update
+    // 2c. Full-Network First-Person Cab View camera update (all 7 STM + REM lines, 94 stations!)
     if (netCabActive && fleetTrains.length) {
       const tr = fleetTrains[netCabTrainIdx % fleetTrains.length];
-      // Crisp scenic speed along the 45 km network (~120s for a full line end-to-end)
-      netCabProgress += (rawDt / 120) * tr.dir;
-      if (netCabProgress > 0.992) {
-        netCabProgress = 0.992;
+      // Sync cab ride speed with simSpeed (1x = smooth ~90s end-to-end, 5x/20x = fast tour!)
+      const speedMult = isPaused ? 0 : Math.min(simSpeed, 8);
+      netCabProgress += (rawDt / 95) * speedMult * tr.dir;
+      if (netCabProgress > 0.995) {
+        netCabProgress = 0.995;
         tr.dir = -1;
-      } else if (netCabProgress < 0.008) {
-        netCabProgress = 0.008;
+      } else if (netCabProgress < 0.005) {
+        netCabProgress = 0.005;
         tr.dir = 1;
       }
-      const u = Math.max(0.005, Math.min(0.995, netCabProgress));
-      const aheadU = Math.max(0.002, Math.min(0.998, u + tr.dir * 0.015));
+      const u = Math.max(0.004, Math.min(0.996, netCabProgress));
+      const aheadU = Math.max(0.001, Math.min(0.999, u + tr.dir * 0.012));
       const pt = tr.curve.getPointAt(u);
       const ahead = tr.curve.getPointAt(aheadU);
       const tan = new THREE.Vector3().subVectors(ahead, pt).normalize();
 
-      const cabPos = new THREE.Vector3(pt.x, pt.y + 3.2, pt.z);
-      const lookPos = new THREE.Vector3(ahead.x, ahead.y + 2.4, ahead.z).addScaledVector(tan, 18);
-      camera.position.lerp(cabPos, 0.22);
+      // Elevate STM cab view slightly above surface corridor (y >= 4.5) when underground so you see both the glowing track AND the 3D city!
+      const baseY = tr.network === 'STM' ? Math.max(pt.y + 4.0, 5.5) : Math.max(pt.y + 3.6, 3.6);
+      const lookY = tr.network === 'STM' ? Math.max(ahead.y + 2.8, 3.8) : Math.max(ahead.y + 2.6, 2.6);
+      const cabPos = new THREE.Vector3(pt.x, baseY, pt.z);
+      const lookPos = new THREE.Vector3(ahead.x, lookY, ahead.z).addScaledVector(tan, 24);
+      camera.position.lerp(cabPos, 0.25);
       camera.lookAt(lookPos);
       controls.target.copy(lookPos);
 
       if (netCabHudCb && networkData) {
         const lineObj = networkData.lines.find((l) => l.id === tr.lineId);
         let nearest = '';
+        let stIndex = 0;
+        let stTotal = 0;
         if (lineObj && lineObj.stations.length) {
-          const stIdx = Math.min(lineObj.stations.length - 1, Math.max(0, Math.round(u * (lineObj.stations.length - 1))));
-          nearest = lineObj.stations[stIdx].name;
+          stTotal = lineObj.stations.length;
+          stIndex = Math.min(stTotal - 1, Math.max(0, Math.round(u * (stTotal - 1))));
+          nearest = lineObj.stations[stIndex].name;
         }
         const dest = lineObj && lineObj.stations.length
           ? (tr.dir > 0 ? lineObj.stations[lineObj.stations.length - 1].name : lineObj.stations[0].name)
@@ -825,7 +832,9 @@ export function createFullNetworkStreamer({ scene, camera, controls, onFlyTo, on
           lineName: lineObj ? lineObj.name : tr.lineId,
           dest,
           nextStation: nearest,
-          speedKmh: tr.network === 'REM' ? 80 : 62,
+          stationIndex: stIndex + 1,
+          stationTotal: stTotal,
+          speedKmh: isPaused ? 0 : Math.round((tr.network === 'REM' ? 80 : 65) * Math.max(1, Math.min(simSpeed, 5))),
           elevM: Math.round(pt.y * METERS_PER_UNIT),
         });
       }
@@ -937,24 +946,35 @@ export function createFullNetworkStreamer({ scene, camera, controls, onFlyTo, on
 
   function startNetworkCabView(onHudUpdate) {
     if (!isReady || !fleetTrains.length) return false;
-    // Prefer starting on REM (Pont Champlain -> Gare Centrale -> Tunnel Mont-Royal -> YUL)
-    const remIdx = fleetTrains.findIndex((t) => t.lineId === 'rem-a3' || t.network === 'REM');
+    // Start at Brossard heading across Samuel-De Champlain Bridge -> Gare Centrale -> Deux-Montagnes!
+    const remIdx = fleetTrains.findIndex((t) => t.lineId === 'rem-a1' || t.network === 'REM');
     netCabTrainIdx = remIdx >= 0 ? remIdx : 0;
-    netCabProgress = 0.14;
+    fleetTrains[netCabTrainIdx].dir = 1;
+    netCabProgress = 0.02;
     netCabHudCb = onHudUpdate || null;
     netCabActive = true;
     return true;
   }
 
+  function skipToNextCabStation() {
+    if (!netCabActive || !fleetTrains.length || !networkData) return;
+    const tr = fleetTrains[netCabTrainIdx % fleetTrains.length];
+    const lineObj = networkData.lines.find((l) => l.id === tr.lineId);
+    const total = (lineObj && lineObj.stations.length) || 12;
+    const step = 1 / Math.max(1, total - 1);
+    netCabProgress = Math.max(0.01, Math.min(0.99, netCabProgress + tr.dir * step));
+  }
+
   function cycleNetworkCabLine() {
     if (!fleetTrains.length) return;
-    // Jump to the next distinct lineId
+    // Jump cleanly to the next distinct STM/REM line (all 7 lines!)
     const curLineId = fleetTrains[netCabTrainIdx % fleetTrains.length].lineId;
     for (let step = 1; step <= fleetTrains.length; step++) {
       const idx = (netCabTrainIdx + step) % fleetTrains.length;
       if (fleetTrains[idx].lineId !== curLineId) {
         netCabTrainIdx = idx;
-        netCabProgress = 0.15;
+        fleetTrains[idx].dir = 1;
+        netCabProgress = 0.02;
         return;
       }
     }
@@ -971,6 +991,7 @@ export function createFullNetworkStreamer({ scene, camera, controls, onFlyTo, on
     flyToStation,
     flyToFullNetworkOverview,
     startNetworkCabView,
+    skipToNextCabStation,
     cycleNetworkCabLine,
     exitNetworkCabView,
     isNetworkCabActive: () => netCabActive,
